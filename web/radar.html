@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#030712">
+<title>Radar · Fairuz Enterprise</title>
+<style>
+/*FONTS*/
+:root{--c:#00e8ff;--cd:rgba(0,232,255,.25);--cb:rgba(0,232,255,.08);--m:#ff2d6f;--y:#ffd23f;--g:#5dff9e;--bg:#030712}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{background:var(--bg);color:#cdf7ff;font-family:Raj,'Segoe UI',sans-serif;font-weight:500}
+body{min-height:100vh;
+ background:radial-gradient(ellipse at 50% 20%,rgba(0,140,255,.18),transparent 60%),
+ linear-gradient(rgba(0,232,255,.05) 1px,transparent 1px) 0 0/22px 22px,
+ linear-gradient(90deg,rgba(0,232,255,.05) 1px,transparent 1px) 0 0/22px 22px,var(--bg);background-attachment:fixed;user-select:none;-webkit-user-select:none}
+body:after{content:'';position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px);z-index:50}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+.orb,.chip small,.k small,.btn,.seg button,.foot small,.gear,.tabs button,.act button,.sh b,.sh button,.live,.log h4,.sl .l{font-family:Orb,'Arial Black',sans-serif}
+.cut{clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px)}
+#app{max-width:480px;margin:0 auto;padding:max(14px,env(safe-area-inset-top)) 16px 96px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.logo{font-family:Orb9,Orb,sans-serif;font-size:21px;letter-spacing:6px;color:#fff;text-shadow:0 0 12px var(--c),0 0 24px rgba(0,232,255,.5)}
+.sub{font-size:11px;letter-spacing:2.5px;color:var(--c);opacity:.75;margin-top:3px}
+.sys{font-family:Orb,sans-serif;font-size:9px;text-align:right;color:var(--c);line-height:1.7;white-space:nowrap}
+.sys b{color:var(--g);text-shadow:0 0 6px var(--g)}.sys b.off{color:var(--m);text-shadow:0 0 6px var(--m)}.sys b.demo{color:var(--y);text-shadow:0 0 6px var(--y)}
+#irS.blink{color:#fff;text-shadow:0 0 10px var(--c)}
+.chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px}
+.chip{background:var(--cb);border:1px solid var(--cd);padding:5px 7px}
+.chip small{display:block;font-size:7px;letter-spacing:1.5px;color:var(--c);opacity:.75}
+.chip b{font-size:16px;color:#fff;font-weight:700;white-space:nowrap}
+.chip.al{border-color:var(--m);background:rgba(255,45,111,.12)}.chip.al small{color:var(--m)}.chip.al b{color:var(--m);text-shadow:0 0 8px var(--m)}
+.chip.wr b{color:var(--y)}
+.seg{display:flex;gap:6px;margin-top:12px}
+.seg button{flex:1;padding:11px 0;font-size:11px;letter-spacing:3px;border:1px solid var(--cd);background:var(--cb);color:var(--c);clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
+.seg .on{background:var(--c);color:#02121a;box-shadow:0 0 18px var(--c)}
+.rad{position:relative;margin-top:8px}
+#cv{display:block;width:100%;aspect-ratio:390/240}
+.ban{position:absolute;top:0;left:0;right:0;text-align:center}
+.ban span{font-family:Orb,sans-serif;font-size:10px;letter-spacing:3px;color:var(--c);border:1px solid var(--cd);padding:4px 10px;background:rgba(0,232,255,.08)}
+.ban.al span{color:var(--m);border-color:var(--m);background:rgba(255,45,111,.12);text-shadow:0 0 10px var(--m);animation:kd .6s steps(2) infinite}
+@keyframes kd{50%{opacity:.45}}
+.hud{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:4px}
+.k{border-top:2px solid var(--c);background:linear-gradient(var(--cb),transparent);padding:5px 7px}
+.k small{font-size:7px;letter-spacing:1.5px;color:var(--c);opacity:.8}
+.k b{display:block;font-family:Orb,sans-serif;font-size:16px;color:#fff;margin-top:2px;white-space:nowrap}
+.k.r{border-color:var(--m)}.k.r b{color:var(--m);text-shadow:0 0 8px var(--m)}.k.r small{color:var(--m)}
+.k.y{border-color:var(--y)}.k.y b{color:var(--y)}
+.btns{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:8px;margin-top:12px}
+.btn{padding:14px 0;font-size:10px;letter-spacing:2px;border:1px solid var(--c);color:var(--c);background:var(--cb)}
+.btn:active,.seg button:active,.gear:active,.act button:active{transform:scale(.96)}
+.btn.main{background:linear-gradient(135deg,#ff2d6f,#a0003a);border-color:#ff6d9a;color:#fff;box-shadow:0 0 20px rgba(255,45,111,.55);font-size:11px}
+.btn.lz{border-color:var(--m);color:var(--m)}
+.btn.lz.on{background:var(--m);color:#fff;box-shadow:0 0 18px var(--m)}
+.btn.on{background:var(--c);color:#02121a;box-shadow:0 0 14px var(--c)}
+.sl{margin-top:14px}
+.sl .l{display:flex;justify-content:space-between;font-size:8px;letter-spacing:2px;color:var(--c)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:24px;background:transparent;margin-top:4px;--p:50%;--col:var(--c)}
+input[type=range]::-webkit-slider-runnable-track{height:4px;background:linear-gradient(90deg,var(--col) var(--p),rgba(0,232,255,.15) var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:20px;margin-top:-8px;background:#fff;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+input[type=range]::-moz-range-track{height:4px;background:rgba(0,232,255,.15)}
+input[type=range]::-moz-range-progress{height:4px;background:var(--col)}
+input[type=range]::-moz-range-thumb{width:16px;height:20px;border:0;border-radius:0;background:#fff;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.log{margin-top:14px;border:1px solid var(--cd);background:rgba(3,10,20,.7)}
+.log h4{font-size:8px;letter-spacing:3px;color:var(--c);padding:7px 10px;border-bottom:1px solid var(--cd);display:flex;justify-content:space-between;font-weight:400}
+.log p{display:grid;grid-template-columns:60px minmax(0,1fr) auto;gap:8px;padding:6px 10px;font-size:14px;border-bottom:1px solid rgba(0,232,255,.08);align-items:center}
+.log p:last-child{border-bottom:0}
+.log p em{font-style:normal;color:var(--c);opacity:.75;font-family:Orb,sans-serif;font-size:9px}
+.log p span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{font-family:Orb,sans-serif;font-size:8px;padding:2px 5px;border:1px solid currentColor}
+.t-LOCK{color:var(--m)}.t-PIR{color:var(--y)}.t-SCAN{color:var(--c)}.t-MARK{color:#ff9bd2}.t-SYS{color:#8aa}.t-IR{color:var(--g)}
+.kosong{padding:12px 10px;font-size:13px;opacity:.5}
+.foot{position:fixed;left:0;right:0;bottom:0;z-index:20;background:linear-gradient(transparent,#030712 40%)}
+.foot div{max-width:480px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;padding:14px 16px max(18px,env(safe-area-inset-bottom))}
+.gear{font-size:11px;letter-spacing:3px;padding:13px 18px;border:1px solid var(--c);color:#fff;background:rgba(3,20,32,.92);box-shadow:0 0 14px rgba(0,232,255,.35) inset}
+.foot small{font-size:8px;letter-spacing:2px;color:var(--c);opacity:.5}
+#dim{position:fixed;inset:0;background:rgba(1,4,10,.72);z-index:30;opacity:0;pointer-events:none;transition:opacity .25s}
+#dim.on{opacity:1;pointer-events:auto}
+#sheet{position:fixed;left:8px;right:8px;bottom:8px;max-width:464px;margin:0 auto;height:min(82vh,680px);z-index:40;border:1px solid var(--c);
+ background:linear-gradient(180deg,rgba(6,22,38,.98),rgba(3,10,20,.99));box-shadow:0 0 30px rgba(0,232,255,.25);display:flex;flex-direction:column;
+ transform:translateY(110%);transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+#sheet.on{transform:none}
+#sheet:before,#sheet:after{content:'';position:absolute;width:18px;height:18px;border:2px solid #fff;top:-2px}
+#sheet:before{left:-2px;border-right:0;border-bottom:0}#sheet:after{right:-2px;border-left:0;border-bottom:0}
+.sh{display:flex;justify-content:space-between;align-items:center;padding:14px 16px 0}
+.sh b{font-family:Orb9,Orb,sans-serif;font-size:15px;letter-spacing:4px;color:#fff;text-shadow:0 0 10px var(--c);font-weight:400}
+.sh button{font-size:9px;color:var(--c);padding:8px 0 8px 10px}
+.tabs{display:flex;gap:4px;padding:12px 16px 6px;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:none;font-size:8px;letter-spacing:1.5px;padding:9px 10px;border:1px solid var(--cd);color:var(--c)}
+.tabs .on{background:var(--c);color:#02121a;box-shadow:0 0 12px var(--c)}
+#sc{flex:1;overflow-y:auto;padding:0 16px;-webkit-overflow-scrolling:touch}
+.row{padding:12px 0 8px;border-bottom:1px solid rgba(0,232,255,.1)}
+.row .t{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:16px;font-weight:700}
+.row .t b{font-family:Orb,sans-serif;font-size:14px;color:#fff;text-shadow:0 0 8px var(--c);white-space:nowrap}
+.row .t b.r{color:var(--m);text-shadow:0 0 8px var(--m)}.row .t b.y{color:var(--y);text-shadow:0 0 8px var(--y)}
+.row small,.tg small{display:block;font-size:13px;opacity:.55;font-weight:500}
+.tg{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid rgba(0,232,255,.1);font-size:16px;font-weight:700}
+.sw{flex:none;width:56px;height:26px;border:1px solid var(--c);position:relative;background:rgba(0,232,255,.2)}
+.sw:after{content:'ON';position:absolute;right:2px;top:2px;bottom:2px;width:27px;background:var(--c);font-family:Orb,sans-serif;font-size:7px;color:#02121a;display:grid;place-items:center;box-shadow:0 0 8px var(--c)}
+.sw.off{border-color:var(--cd);background:transparent}.sw.off:after{content:'OFF';left:2px;right:auto;background:#183140;color:#6fa3b3;box-shadow:none}
+.pick{display:flex;gap:4px;margin-top:8px}
+.pick button{flex:1;font-family:Orb,sans-serif;font-size:8px;letter-spacing:1px;padding:9px 2px;border:1px solid var(--cd);color:var(--c)}
+.pick .on{background:var(--c);color:#02121a}
+.inp{padding:10px 0;border-bottom:1px solid rgba(0,232,255,.1)}
+.inp label{font-size:15px;font-weight:700;display:block}
+.inp input{width:100%;margin-top:6px;padding:11px 10px;font:600 16px Raj,sans-serif;color:#fff;background:rgba(0,232,255,.06);border:1px solid var(--cd);outline:none}
+.inp input:focus{border-color:var(--c);box-shadow:0 0 10px rgba(0,232,255,.3)}
+.wide{width:100%;margin-top:10px;padding:13px 0;font-family:Orb,sans-serif;font-size:10px;letter-spacing:2px;border:1px solid var(--c);color:var(--c)}
+.wide.d{border-color:var(--m);color:var(--m)}
+.info{font-size:14px;line-height:1.7;padding:12px 0;opacity:.8}
+.info b{font-family:Orb,sans-serif;font-size:11px;color:#fff}
+.irh{display:flex;justify-content:space-between;align-items:center;padding:12px 0;font-size:14px;border-bottom:1px solid rgba(0,232,255,.1)}
+.irh b{font-family:Orb,sans-serif;font-size:13px;color:#fff;text-shadow:0 0 8px var(--c)}
+.irr{display:grid;grid-template-columns:minmax(0,1fr) 58px 72px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid rgba(0,232,255,.08);font-size:15px;font-weight:700}
+.irr em{font-style:normal;font-family:Orb,sans-serif;font-size:10px;text-align:center;color:var(--c)}
+.irr button{font-family:Orb,sans-serif;font-size:8px;letter-spacing:1px;padding:8px 0;border:1px solid var(--cd);color:var(--c)}
+.irr button.on{background:var(--y);color:#1a1300;border-color:var(--y);animation:kd .6s steps(2) infinite}
+.note{font-size:13px;color:var(--y);padding:8px 0}
+.act{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;padding:12px 16px 4px}
+.act button{padding:14px 0;font-size:10px;letter-spacing:2px;border:1px solid var(--c);color:var(--c)}
+.act .save{background:var(--c);color:#02121a;box-shadow:0 0 18px var(--c)}
+.act .save.dirty{animation:kd 1s steps(2) infinite}
+.live{font-size:7px;letter-spacing:1.5px;text-align:center;padding:4px 16px 14px;color:var(--c);opacity:.6}
+#toast{position:fixed;left:50%;top:18px;transform:translate(-50%,-200px);z-index:60;font-family:Orb,sans-serif;font-size:10px;letter-spacing:2px;color:#02121a;background:var(--c);padding:10px 16px;box-shadow:0 0 20px var(--c);transition:transform .3s;white-space:nowrap}
+#toast.on{transform:translate(-50%,0)}
+#flash{position:fixed;inset:0;pointer-events:none;z-index:55;background:var(--m);opacity:0}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main id="app">
+  <div class="top">
+    <div><div class="logo">RADAR</div><div class="sub">FAIRUZ ENTERPRISE // <span id="hostT">radar.fairuz</span></div></div>
+    <div class="sys">SYS <b id="linkS" class="off">● MENYAMBUNG</b><br><span id="bgS">LATAR --</span><br><span id="irS">IR --</span></div>
+  </div>
+
+  <div class="chips">
+    <div class="chip cut" id="cPir"><small>PIR</small><b id="vPir">--</b></div>
+    <div class="chip cut"><small>SUHU</small><b id="vSuhu">--</b></div>
+    <div class="chip cut"><small>LEMBAP</small><b id="vHum">--</b></div>
+    <div class="chip cut"><small>MODE</small><b id="vMode">--</b></div>
+  </div>
+
+  <div class="seg" id="seg"><button data-m="0">SAPU</button><button data-m="1">LACAK</button><button data-m="2">JAGA</button></div>
+
+  <div class="rad">
+    <canvas id="cv"></canvas>
+    <div class="ban" id="ban"><span id="banT">MENYAMBUNG</span></div>
+  </div>
+
+  <div class="hud">
+    <div class="k" id="kA"><small>AZIMUTH</small><b id="vA">--</b></div>
+    <div class="k" id="kD"><small>JARAK</small><b id="vD">--</b></div>
+    <div class="k"><small>DETEKSI</small><b id="vN">000</b></div>
+    <div class="k"><small>DURASI</small><b id="vDu">0:00</b></div>
+  </div>
+
+  <div class="btns">
+    <button class="btn lz cut" id="bLaser">LASER</button>
+    <button class="btn main cut" id="bMark">◎ TANDAI</button>
+    <button class="btn cut" id="bMute">BISU</button>
+  </div>
+
+  <div class="sl">
+    <div class="l"><span>KENDALI MANUAL</span><span id="vMan">90°</span></div>
+    <input type="range" id="man" min="0" max="180" value="90">
+  </div>
+
+  <div class="log cut">
+    <h4><span>LOG DETEKSI</span><span id="logN">0</span></h4>
+    <div id="logL"><div class="kosong">Belum ada kejadian</div></div>
+  </div>
+</main>
+
+<div class="foot"><div><button class="gear cut" id="bSet">⚙ PENGATURAN</button><small>_fyruz1 // v<span id="verT">1.0</span></small></div></div>
+
+<div id="dim"></div>
+<section id="sheet" aria-label="Pengaturan">
+  <div class="sh"><b>KONFIGURASI</b><button id="bClose">[ TUTUP ✕ ]</button></div>
+  <div class="tabs" id="tabs"></div>
+  <div id="sc"></div>
+  <div class="act"><button class="cut" id="bReset">↺ RESET</button><button class="save cut" id="bSave">▣ SIMPAN</button></div>
+  <div class="live">PERUBAHAN LANGSUNG AKTIF // SIMPAN KE MEMORI ESP32</div>
+</section>
+<div id="toast"></div>
+<div id="flash"></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const MODES=['SAPU','LACAK','JAGA'];
+const TABS=[['deteksi','DETEKSI'],['servo','SERVO'],['lacak','LACAK'],['jaga','JAGA'],['fx','LAMPU & SUARA'],['remot','REMOT'],['sistem','SISTEM']];
+const SC=[
+ {tab:'deteksi',k:'jB',l:'Jarak bahaya',t:'r',mn:5,mx:150,u:'CM',col:'r',h:'LED merah menyala dan alarm berbunyi'},
+ {tab:'deteksi',k:'jW',l:'Jarak waspada',t:'r',mn:10,mx:250,u:'CM',col:'y',h:'LED kuning menyala'},
+ {tab:'deteksi',k:'jM',l:'Jangkauan maksimal',t:'r',mn:30,mx:400,st:10,u:'CM',h:'Lebih jauh dari ini dianggap kosong'},
+ {tab:'deteksi',k:'kp',l:'Kepekaan gerak',t:'r',mn:5,mx:80,u:'CM',h:'Beda jarak dari peta latar agar dianggap objek bergerak'},
+ {tab:'deteksi',k:'ks',l:'Koreksi suhu (DHT11)',t:'sw',h:'Hitung jarak memakai kecepatan suara sesuai suhu'},
+ {tab:'deteksi',k:'ka',l:'Kunci target otomatis',t:'sw',h:'Mode Sapu: berhenti sejenak saat ada benda di jarak bahaya'},
+ {tab:'deteksi',k:'lk',l:'Lama kunci',t:'r',mn:5,mx:100,div:10,u:'DTK'},
+ {tab:'servo',k:'sMin',l:'Sudut minimal',t:'r',mn:0,mx:90,u:'°'},
+ {tab:'servo',k:'sMax',l:'Sudut maksimal',t:'r',mn:90,mx:180,u:'°'},
+ {tab:'servo',k:'sp',l:'Langkah sapuan',t:'r',mn:1,mx:6,u:'°',h:'Lebih besar = sapuan lebih cepat tapi lebih kasar'},
+ {tab:'servo',k:'jd',l:'Jeda per langkah',t:'r',mn:10,mx:120,u:'MS',h:'Lebih besar = gerakan lebih lambat'},
+ {tab:'servo',k:'of',l:'Kalibrasi titik tengah',t:'r',mn:-20,mx:20,u:'°',h:'Geser kalau servo tidak lurus di 90°'},
+ {tab:'servo',k:'bl',l:'Balik arah putar',t:'sw'},
+ {tab:'lacak',k:'lg',l:'Lebar goyangan',t:'r',mn:3,mx:20,u:'°',h:'Seberapa jauh servo menoleh kiri-kanan mencari objek'},
+ {tab:'lacak',k:'ki',l:'Kecepatan mengikuti',t:'r',mn:1,mx:8,u:'°',h:'Langkah servo setiap kali objek bergeser'},
+ {tab:'lacak',k:'wh',l:'Waktu hilang',t:'r',mn:5,mx:50,div:10,u:'DTK',h:'Berhenti melacak kalau objek tidak terlihat selama ini'},
+ {tab:'lacak',k:'bt',l:'Batas waktu melacak',t:'r',mn:0,mx:120,u:'DTK',z:'TANPA BATAS'},
+ {tab:'lacak',k:'wd',l:'Berhenti jika objek diam',t:'r',mn:0,mx:60,u:'DTK',z:'NONAKTIF',h:'Objek diam terlalu lama dianggap bagian ruangan'},
+ {tab:'lacak',k:'ab',l:'Jeda sebelum melacak lagi',t:'r',mn:0,mx:10,u:'DTK'},
+ {tab:'jaga',k:'pa',l:'Sensor PIR aktif',t:'sw',h:'Nonaktif = mode Jaga terus memindai seperti mode Lacak'},
+ {tab:'jaga',k:'cm',l:'Lama mencari',t:'r',mn:3,mx:60,u:'DTK',h:'Setelah PIR mendeteksi, berapa lama servo mencari objek'},
+ {tab:'jaga',k:'pr',l:'Posisi parkir servo',t:'r',mn:0,mx:180,u:'°',h:'Arah servo saat menunggu'},
+ {tab:'jaga',k:'aj',l:'Alarm saat PIR mendeteksi',t:'sw'},
+ {tab:'fx',k:'la',l:'LED lampu lalu lintas',t:'sw'},
+ {tab:'fx',k:'bz',l:'Buzzer',t:'pick',o:['MATI','NORMAL','HANYA ALARM']},
+ {tab:'fx',k:'al',l:'Buzzer aktif-LOW',t:'sw',h:'Nyalakan untuk modul "low level trigger"'},
+ {tab:'fx',k:'lz',l:'Laser otomatis',t:'pick',o:['MATI','SAAT MELACAK','SELALU'],h:'Jangan arahkan laser ke mata'},
+ {tab:'fx',k:'sh',l:'Suara di HP',t:'sw'},
+ {tab:'fx',k:'br',l:'Bip saat tombol remot ditekan',t:'sw'},
+ {tab:'remot',k:'ia',l:'Remot IR aktif',t:'sw'},
+ {tab:'sistem',k:'dh',l:'Sensor suhu DHT11 aktif',t:'sw'},
+];
+const AKSI=['Mode SAPU','Mode LACAK','Mode JAGA','Putar kiri','Putar kanan','Tandai','Jarak bahaya −','Jarak bahaya +','Laser nyala/mati','Rekam ulang latar','Bisu','Sudut 0','Sudut 1','Sudut 2','Sudut 3','Sudut 4','Sudut 5','Sudut 6','Sudut 7','Sudut 8','Sudut 9'];
+const KODE={0x45:'CH−',0x46:'CH',0x47:'CH+',0x44:'◀◀',0x40:'▶▶',0x43:'▶‖',0x07:'VOL−',0x15:'VOL+',0x09:'EQ',0x19:'100+',0x0D:'200+',0x16:'0',0x0C:'1',0x18:'2',0x5E:'3',0x08:'4',0x1C:'5',0x5A:'6',0x42:'7',0x52:'8',0x4A:'9'};
+const namaKode=c=>c<0?'—':(KODE[c]||('0x'+c.toString(16).toUpperCase()));
+
+let S={a:90,d:-1,ta:90,td:-1,m:0,mn:0,st:'MENYAMBUNG',lk:0,n:0,du:0,p:3,tc:-999,hm:-1,mu:0,lz:0,bg:0};
+let C=null, ws=null, demo=false, opened=false, tab='deteksi', geser=false, aktifK=null, ajariUI=-1, irTerakhir=-1, kotor=false, resetSiap=0;
+const pts=new Array(181).fill(null), jejak=[], logs=[];
+
+/* ---------- koneksi ---------- */
+function kirim(p){ if(demo){ demoCmd(p); return; } if(ws&&ws.readyState===1) ws.send(p); }
+function setLink(on){ const e=$('linkS'); e.className=demo?'demo':(on?'':'off'); e.textContent=demo?'● DEMO':(on?'● ONLINE':'● TERPUTUS'); }
+function sambung(){
+  try{ ws=new WebSocket('ws://'+location.hostname+':81/'); }catch(e){ mulaiDemo(); return; }
+  ws.onopen=()=>{ opened=true; setLink(1); };
+  ws.onclose=()=>{ if(demo) return; setLink(0); $('banT').textContent='TERPUTUS — MENYAMBUNG ULANG'; setTimeout(sambung,1500); };
+  ws.onmessage=e=>{ let m; try{ m=JSON.parse(e.data); }catch(x){ return; } terima(m); };
+}
+
+function terima(m){
+  if(m.t==='s') status(m);
+  else if(m.t==='cfg') konfig(m);
+  else if(m.t==='log') tambahLog(m);
+  else if(m.t==='ir') irMasuk(m.c);
+}
+
+/* ---------- status ---------- */
+const fmtDur=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+function status(m){
+  const naik=m.lk&&!S.lk;
+  S=m;
+  const now=performance.now();
+  if(m.d>0) pts[m.a]={d:m.d,t:now};
+  jejak.push(m.a); if(jejak.length>16) jejak.shift();
+  if(naik) suara('lock');
+  document.querySelectorAll('#seg button').forEach(b=>b.classList.toggle('on',!m.mn&&+b.dataset.m===m.m));
+  $('vMode').textContent=m.mn?'MANUAL':MODES[m.m];
+  const pir=['AMAN','GERAK','SIAP..','OFF'][m.p]||'--';
+  $('vPir').textContent=pir; $('cPir').className='chip cut'+(m.p===1?' al':m.p===2?' wr':'');
+  $('vSuhu').textContent=m.tc===-999?'--':(m.tc/10).toFixed(1)+'°C';
+  $('vHum').textContent=m.hm<0?'--':m.hm+'%';
+  $('banT').textContent=(m.lk?'◆ ':'')+m.st+(m.lk?' ◆':'');
+  $('ban').className='ban'+(m.lk?' al':'');
+  const dj=m.lk?m.td:m.d, aa=m.lk?m.ta:m.a;
+  $('vA').textContent=aa+'°';
+  $('vD').textContent=dj>0?dj+'cm':'--';
+  const jb=C?C.v.jB:30, jw=C?C.v.jW:60;
+  $('kD').className='k'+(dj>0&&dj<=jb?' r':dj>0&&dj<=jw?' y':'');
+  $('vN').textContent=String(m.n).padStart(3,'0');
+  $('vDu').textContent=fmtDur(m.du);
+  $('bLaser').classList.toggle('on',!!m.lz);
+  $('bMute').classList.toggle('on',!!m.mu);
+  $('bMute').textContent=m.mu?'SUARA':'BISU';
+  $('bgS').textContent=m.bg?'LATAR OK':'LATAR ...';
+  if(!geser){ $('man').value=m.a; isiRange($('man')); $('vMan').textContent=m.a+'°'; }
+}
+
+/* ---------- radar ---------- */
+const cv=$('cv'), g=cv.getContext('2d');
+let W=0,H=0;
+function ukuran(){ const r=cv.getBoundingClientRect(), dpr=Math.min(devicePixelRatio||1,2); W=r.width; H=r.height; cv.width=W*dpr; cv.height=H*dpr; g.setTransform(dpr,0,0,dpr,0,0); }
+new ResizeObserver(ukuran).observe(cv);
+function gambar(){
+  requestAnimationFrame(gambar);
+  if(!W) return;
+  const now=performance.now(), cx=W/2, cy=H-12, R=Math.min(W/2-26,H-44), jm=C?C.v.jM:200, jb=C?C.v.jB:30, jw=C?C.v.jW:60;
+  const p=(a,r)=>[cx+Math.cos(a*Math.PI/180)*r, cy-Math.sin(a*Math.PI/180)*r];
+  g.clearRect(0,0,W,H);
+  const gr=g.createRadialGradient(cx,cy,0,cx,cy,R); gr.addColorStop(0,'rgba(0,180,255,.22)'); gr.addColorStop(1,'rgba(0,40,80,.05)');
+  g.fillStyle=gr; g.beginPath(); g.moveTo(cx-R,cy); g.arc(cx,cy,R,Math.PI,0); g.closePath(); g.fill();
+  // zona bahaya
+  g.fillStyle='rgba(255,45,111,.08)'; g.beginPath(); g.moveTo(cx,cy); g.arc(cx,cy,R*Math.min(jb/jm,1),Math.PI,0); g.closePath(); g.fill();
+  // cincin
+  [.25,.5,.75,1].forEach((f,i)=>{ g.beginPath(); g.arc(cx,cy,R*f,Math.PI,0); g.setLineDash(i<3?[2,4]:[]); g.strokeStyle='rgba(0,232,255,'+(i<3?.25:.6)+')'; g.lineWidth=i<3?1:1.5; g.stroke(); });
+  g.setLineDash([]);
+  g.font='8px Orb, sans-serif'; g.textAlign='center'; g.fillStyle='rgba(0,232,255,.55)';
+  [.25,.5,.75].forEach(f=>g.fillText(Math.round(jm*f),cx+R*f,cy+10));
+  for(let a=0;a<=180;a+=5){ const b=a%30===0,[x1,y1]=p(a,R+2),[x2,y2]=p(a,R+(b?11:6)); g.beginPath(); g.moveTo(x1,y1); g.lineTo(x2,y2); g.strokeStyle='rgba(0,232,255,'+(b?.9:.4)+')'; g.lineWidth=b?1.5:1; g.stroke();
+    if(b&&a>0&&a<180){ const[tx,ty]=p(a,R+20); g.fillStyle='rgba(0,232,255,.75)'; g.fillText(a,tx,ty+3); } }
+  g.strokeStyle='rgba(0,232,255,.12)'; g.lineWidth=1;
+  for(let a=30;a<180;a+=30){ const[x,y]=p(a,R); g.beginPath(); g.moveTo(cx,cy); g.lineTo(x,y); g.stroke(); }
+  g.strokeStyle='rgba(0,232,255,.6)'; g.beginPath(); g.moveTo(cx-R-6,cy); g.lineTo(cx+R+6,cy); g.stroke();
+  // jejak sapuan
+  jejak.forEach((a,i)=>{ const al=(i+1)/jejak.length, last=i===jejak.length-1, [x,y]=p(a,R);
+    g.beginPath(); g.moveTo(cx,cy); g.lineTo(x,y); g.strokeStyle=last?'#bff8ff':'rgba(0,232,255,'+(al*.35)+')'; g.lineWidth=last?2.5:6; g.stroke();
+    if(last){ g.strokeStyle='rgba(0,232,255,.35)'; g.lineWidth=9; g.stroke(); } });
+  // titik objek
+  for(let a=0;a<=180;a++){ const q=pts[a]; if(!q) continue; const u=(now-q.t)/4500; if(u>=1){ pts[a]=null; continue; }
+    const[x,y]=p(a,R*Math.min(q.d/jm,1)); const col=q.d<=jb?'255,45,111':q.d<=jw?'255,210,63':'0,232,255';
+    g.save(); g.translate(x,y); g.rotate(Math.PI/4); g.fillStyle='rgba('+col+','+(1-u)+')'; g.shadowColor='rgba('+col+',1)'; g.shadowBlur=8*(1-u); g.fillRect(-3.5,-3.5,7,7); g.restore(); }
+  // bidikan target
+  if(S.lk&&S.td>0){ const[tx,ty]=p(S.ta,R*Math.min(S.td/jm,1)), s=16+Math.sin(now/120)*2;
+    g.strokeStyle='#ff2d6f'; g.lineWidth=1.2; g.setLineDash([3,3]); g.beginPath(); g.moveTo(cx,cy); g.lineTo(tx,ty); g.stroke(); g.setLineDash([6,4]);
+    g.beginPath(); g.arc(tx,ty,s,0,7); g.stroke(); g.setLineDash([]); g.lineWidth=2;
+    [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([dx,dy])=>{ g.beginPath(); g.moveTo(tx+dx*(s+8),ty+dy*(s-2)); g.lineTo(tx+dx*(s+8),ty+dy*(s+8)); g.lineTo(tx+dx*(s-2),ty+dy*(s+8)); g.stroke(); });
+    g.fillStyle='#ff2d6f'; g.shadowColor='#ff2d6f'; g.shadowBlur=12; g.beginPath(); g.arc(tx,ty,5,0,7); g.fill(); g.shadowBlur=0;
+    g.font='8px Orb, sans-serif'; g.textAlign=tx>cx?'right':'left'; g.fillText('TGT · '+S.td+'CM',tx+(tx>cx?-(s+12):(s+12)),ty-s-4); }
+  // laser
+  if(S.lz){ const[lx,ly]=p(S.a,R); g.strokeStyle='rgba(255,45,111,.8)'; g.lineWidth=1.5; g.beginPath(); g.moveTo(cx,cy); g.lineTo(lx,ly); g.stroke(); }
+  g.fillStyle='#02121a'; g.strokeStyle='#00e8ff'; g.lineWidth=2; g.beginPath(); g.arc(cx,cy,9,0,7); g.fill(); g.stroke();
+  g.fillStyle='#fff'; g.beginPath(); g.arc(cx,cy,3,0,7); g.fill();
+}
+requestAnimationFrame(gambar);
+
+/* ---------- log ---------- */
+function tambahLog(m){
+  logs.unshift({t:Date.now()-m.ago*1000,k:m.k,m:m.m});
+  if(logs.length>40) logs.pop();
+  if(m.ago<2){ if(m.k==='PIR') suara('pir'); if(m.k==='MARK'){ suara('mark'); kilat(); } }
+  $('logN').textContent=logs.length;
+  const jam=t=>{ const d=new Date(t); return [d.getHours(),d.getMinutes(),d.getSeconds()].map(x=>String(x).padStart(2,'0')).join(':'); };
+  const box=$('logL'); box.textContent='';
+  logs.slice(0,8).forEach(L=>{ const p=document.createElement('p');
+    const e=document.createElement('em'); e.textContent=jam(L.t);
+    const s=document.createElement('span'); s.textContent=L.m;
+    const t=document.createElement('span'); t.className='tag t-'+L.k; t.textContent=L.k;
+    p.append(e,s,t); box.append(p); });
+}
+function kilat(){ const f=$('flash'); f.style.transition='none'; f.style.opacity=.3; void f.offsetWidth; f.style.transition='opacity .5s'; f.style.opacity=0; }
+
+/* ---------- remot IR ---------- */
+function irMasuk(c){
+  irTerakhir=c; const e=$('irS'); e.textContent='IR '+namaKode(c); e.classList.add('blink'); setTimeout(()=>e.classList.remove('blink'),300);
+  suara('ir');
+  const l=$('irLast'); if(l) l.textContent=namaKode(c);
+}
+
+/* ---------- suara ---------- */
+let ac=null;
+document.addEventListener('pointerdown',()=>{ try{ if(!ac) ac=new (window.AudioContext||window.webkitAudioContext)(); if(ac.state==='suspended') ac.resume(); }catch(e){} });
+function nada(f1,f2,dur,tipe,vol,tunda){ if(!ac) return; const t0=ac.currentTime+(tunda||0), o=ac.createOscillator(), v=ac.createGain();
+  o.type=tipe||'square'; o.frequency.setValueAtTime(f1,t0); o.frequency.exponentialRampToValueAtTime(f2,t0+dur);
+  v.gain.setValueAtTime(vol||.12,t0); v.gain.exponentialRampToValueAtTime(.001,t0+dur); o.connect(v); v.connect(ac.destination); o.start(t0); o.stop(t0+dur); }
+function suara(j){ if(C&&!C.v.sh) return;
+  if(j==='lock'){ [0,.14,.28].forEach(t=>nada(1400,1400,.08,'square',.07,t)); }
+  else if(j==='pir'){ nada(520,880,.25,'sawtooth',.08); nada(520,880,.25,'sawtooth',.08,.3); }
+  else if(j==='mark'){ nada(1800,200,.35,'square',.1); }
+  else if(j==='ir'){ nada(2400,2400,.03,'square',.04); }
+  else if(j==='klik'){ nada(1200,900,.04,'triangle',.06); } }
+
+/* ---------- kontrol utama ---------- */
+document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>{ kirim('mode:'+b.dataset.m); suara('klik'); });
+$('bMark').onclick=()=>kirim('mark');
+$('bLaser').onclick=()=>{ kirim('laser'); suara('klik'); };
+$('bMute').onclick=()=>{ kirim('mute'); suara('klik'); };
+function isiRange(el){ const mn=+el.min, mx=+el.max; el.style.setProperty('--p',((el.value-mn)/(mx-mn)*100)+'%'); }
+const man=$('man'); let tMan=0;
+man.addEventListener('pointerdown',()=>geser=true);
+window.addEventListener('pointerup',()=>{ geser=false; aktifK=null; });
+man.addEventListener('input',()=>{ isiRange(man); $('vMan').textContent=man.value+'°'; const n=Date.now(); if(n-tMan>80){ tMan=n; kirim('man:'+man.value); } });
+man.addEventListener('change',()=>kirim('man:'+man.value));
+
+/* ---------- panel pengaturan ---------- */
+function buka(on){ $('sheet').classList.toggle('on',on); $('dim').classList.toggle('on',on); if(on) render(); }
+$('bSet').onclick=()=>buka(true); $('bClose').onclick=()=>buka(false); $('dim').onclick=()=>buka(false);
+$('tabs').innerHTML=TABS.map(([k,l])=>'<button data-t="'+k+'">'+l+'</button>').join('');
+$('tabs').onclick=e=>{ const b=e.target.closest('button'); if(!b) return; tab=b.dataset.t; render(); };
+function tandaKotor(){ kotor=true; $('bSave').classList.add('dirty'); }
+$('bSave').onclick=()=>{ kirim('save'); kotor=false; $('bSave').classList.remove('dirty'); toast('TERSIMPAN KE ESP32'); };
+$('bReset').onclick=()=>{ if(Date.now()-resetSiap>3000){ resetSiap=Date.now(); $('bReset').textContent='YAKIN?'; setTimeout(()=>$('bReset').textContent='↺ RESET',3000); return; }
+  kirim('reset'); $('bReset').textContent='↺ RESET'; resetSiap=0; toast('PENGATURAN KEMBALI KE AWAL'); };
+
+function nilaiTeks(o,v){ if(o.z&&v===0) return o.z; return (o.div?(v/o.div).toFixed(1):v)+(o.u?(o.u==='°'?'°':' '+o.u):''); }
+function render(){
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));
+  const sc=$('sc'); if(!C){ sc.innerHTML='<div class="info">Menunggu data dari alat...</div>'; return; }
+  const v=C.v; let h='';
+  SC.filter(o=>o.tab===tab).forEach(o=>{
+    const x=v[o.k];
+    if(o.t==='r') h+='<div class="row"><div class="t">'+o.l+'<b class="'+(o.col||'')+'" id="v_'+o.k+'">'+nilaiTeks(o,x)+'</b></div><input type="range" data-k="'+o.k+'" min="'+o.mn+'" max="'+o.mx+'" step="'+(o.st||1)+'" value="'+x+'" style="--col:'+(o.col==='r'?'var(--m)':o.col==='y'?'var(--y)':'var(--c)')+'">'+(o.h?'<small>'+o.h+'</small>':'')+'</div>';
+    else if(o.t==='sw') h+='<div class="tg"><div>'+o.l+(o.h?'<small>'+o.h+'</small>':'')+'</div><button class="sw'+(x?'':' off')+'" data-sw="'+o.k+'" aria-label="'+o.l+'"></button></div>';
+    else if(o.t==='pick') h+='<div class="row"><div class="t">'+o.l+'</div><div class="pick">'+o.o.map((t,i)=>'<button data-pk="'+o.k+'" data-v="'+i+'" class="'+(x===i?'on':'')+'">'+t+'</button>').join('')+'</div>'+(o.h?'<small>'+o.h+'</small>':'')+'</div>';
+  });
+  if(tab==='remot'){
+    h+='<div class="irh"><span>Kode tombol terakhir</span><b id="irLast">'+namaKode(irTerakhir)+'</b></div>';
+    h+='<small style="display:block;font-size:13px;opacity:.6;padding:8px 0">Tekan AJARI, lalu tekan tombol di remot untuk memasangkannya.</small>';
+    AKSI.forEach((n,i)=>{ const on=C.aj===i; h+='<div class="irr"><span>'+n+'</span><em>'+namaKode(C.ir[i])+'</em><button data-learn="'+i+'" class="'+(on?'on':'')+'">'+(on?'TEKAN…':'AJARI')+'</button></div>'; });
+  }
+  if(tab==='sistem'){
+    h+='<div class="inp"><label for="iSsid">Nama WiFi</label><input id="iSsid" maxlength="31" autocomplete="off"></div>';
+    h+='<div class="inp"><label for="iPass">Sandi WiFi (kosong = tanpa sandi, minimal 8 huruf)</label><input id="iPass" maxlength="63" autocomplete="off"></div>';
+    h+='<div class="inp"><label for="iHost">Alamat web</label><input id="iHost" maxlength="40" autocomplete="off" autocapitalize="none"></div>';
+    h+=(C.rst?'<div class="note">Perubahan WiFi/alamat berlaku setelah restart.</div>':'');
+    h+='<button class="wide cut" id="bNet">SIMPAN JARINGAN & RESTART</button>';
+    h+='<button class="wide cut" id="bRelearn">REKAM ULANG PETA LATAR</button>';
+    h+='<button class="wide d cut" id="bRestart">RESTART ESP32</button>';
+    h+='<div class="info">Alamat: <b>'+esc(C.host)+'</b><br>IP: <b>'+esc(C.ip)+'</b><br>Versi: <b>'+esc(C.ver)+'</b></div>';
+  }
+  sc.innerHTML=h;
+  sc.querySelectorAll('input[type=range]').forEach(el=>{ isiRange(el); let t=0;
+    el.addEventListener('pointerdown',()=>aktifK=el.dataset.k);
+    el.addEventListener('input',()=>{ isiRange(el); const o=SC.find(q=>q.k===el.dataset.k); $('v_'+o.k).textContent=nilaiTeks(o,+el.value); const n=Date.now(); if(n-t>110){ t=n; kirim('set:'+o.k+':'+el.value); } tandaKotor(); });
+    el.addEventListener('change',()=>{ kirim('set:'+el.dataset.k+':'+el.value); aktifK=null; }); });
+  sc.querySelectorAll('[data-sw]').forEach(b=>b.onclick=()=>{ const k=b.dataset.sw, nv=C.v[k]?0:1; C.v[k]=nv; b.classList.toggle('off',!nv); kirim('set:'+k+':'+nv); tandaKotor(); suara('klik'); });
+  sc.querySelectorAll('[data-pk]').forEach(b=>b.onclick=()=>{ const k=b.dataset.pk; C.v[k]=+b.dataset.v; kirim('set:'+k+':'+b.dataset.v); tandaKotor(); render(); });
+  sc.querySelectorAll('[data-learn]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.learn; kirim('learn:'+(C.aj===i?-1:i)); tandaKotor(); });
+  if(tab==='sistem'){
+    $('iSsid').value=C.ssid; $('iPass').value=C.pass; $('iHost').value=C.host;
+    $('bNet').onclick=()=>{ const s=$('iSsid').value.trim(), p=$('iPass').value.trim(), ho=$('iHost').value.trim().toLowerCase();
+      if(!s) return toast('NAMA WIFI KOSONG'); if(p&&p.length<8) return toast('SANDI MINIMAL 8 HURUF'); if(!ho) return toast('ALAMAT KOSONG');
+      kirim('str:ssid:'+s); kirim('str:pass:'+p); kirim('str:host:'+ho); kirim('save'); kirim('restart');
+      toast('RESTART — SAMBUNG ULANG KE '+s); };
+    $('bRelearn').onclick=()=>{ kirim('relearn'); toast('MEREKAM PETA LATAR'); };
+    $('bRestart').onclick=()=>{ kirim('restart'); toast('ESP32 RESTART...'); };
+  }
+}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function konfig(m){
+  C=m;
+  $('hostT').textContent=m.host; $('verT').textContent=m.ver;
+  $('irS').textContent=m.v.ia?'IR SIAP':'IR OFF';
+  if(!$('sheet').classList.contains('on')) return;
+  if(aktifK){ // jangan ganggu slider yang sedang digeser
+    SC.filter(o=>o.tab===tab&&o.t==='r'&&o.k!==aktifK).forEach(o=>{ const el=document.querySelector('[data-k="'+o.k+'"]'); if(el){ el.value=m.v[o.k]; isiRange(el); $('v_'+o.k).textContent=nilaiTeks(o,m.v[o.k]); } });
+    return; }
+  if(tab==='sistem'&&document.activeElement&&document.activeElement.tagName==='INPUT') return;
+  render();
+}
+let tToast;
+function toast(t){ const e=$('toast'); e.textContent=t; e.classList.add('on'); clearTimeout(tToast); tToast=setTimeout(()=>e.classList.remove('on'),2200); }
+
+/* ---------- MODE DEMO (pratinjau tanpa alat) ---------- */
+let D=null;
+function mulaiDemo(){
+  if(demo) return; demo=true; if(ws){ ws.onclose=null; try{ ws.close(); }catch(e){} } setLink(1);
+  const v={jB:30,jW:60,jM:200,kp:15,ks:1,ka:0,lk:20,sMin:15,sMax:165,sp:2,jd:30,of:0,bl:0,lg:8,ki:3,wh:15,bt:30,wd:10,ab:3,pa:1,cm:10,pr:90,aj:1,la:1,bz:1,al:1,lz:0,sh:1,br:1,ia:1,dh:1};
+  D={m:1,mn:0,man:90,a:90,dir:1,trk:0,ta:90,td:-1,n:0,t0:0,ign:0,lz:0,mu:0,ph:0,p:0,cari:0};
+  konfig({t:'cfg',v,ir:[0x45,0x46,0x47,0x44,0x40,0x43,0x07,0x15,0x09,0x19,0x0D,0x16,0x0C,0x18,0x5E,0x08,0x1C,0x5A,0x42,0x52,0x4A],ssid:'RADAR-FAIRUZ',pass:'fairuz123',host:'radar.fairuz',ip:'192.168.4.1',ver:'1.0 DEMO',aj:-1,rst:false});
+  tambahLog({k:'SYS',m:'Mode demo (tidak tersambung ke alat)',ago:0});
+  setInterval(demoTick,70);
+}
+function demoTarget(t){ return {a:100+40*Math.sin(t/7000), d:Math.round(55+20*Math.sin(t/4300))}; }
+function demoBaca(a,t){ const tg=demoTarget(t); if(Math.abs(a-tg.a)<7) return tg.d; if(a>=140) return 150; if(a<=35) return 110; return -1; }
+function demoTick(){
+  const t=Date.now(), v=C.v, tg=demoTarget(t);
+  D.p=v.pa?((t/1000)%20<5?1:0):3;
+  let stt='MENYAPU';
+  if(D.mn){ D.a=D.man; stt='MANUAL'; D.trk=0; }
+  else if(D.trk){
+    D.ta+=Math.max(-v.ki,Math.min(v.ki,tg.a-D.ta)); D.ph=(D.ph+1)%4; D.a=Math.round(D.ta+[0,-1,0,1][D.ph]*v.lg); D.td=tg.d; stt='MELACAK TARGET';
+    if(v.bt&&t-D.t0>v.bt*1000||t-D.t0>14000){ D.trk=0; D.ign=t+v.ab*1000+2000; tambahLog({k:'SCAN',m:'Target hilang ('+Math.round((t-D.t0)/1000)+' dtk)',ago:0}); }
+  } else if(D.m===2&&v.pa&&!D.p&&t>D.cari){ D.a=v.pr; stt='MENJAGA'; }
+  else {
+    if(D.m===2&&D.p===1) D.cari=t+v.cm*1000;
+    D.a+=D.dir*v.sp; if(D.a>=v.sMax){D.a=v.sMax;D.dir=-1;} if(D.a<=v.sMin){D.a=v.sMin;D.dir=1;}
+    stt=D.m===0?'MENYAPU':D.m===1?'MEMINDAI GERAKAN':'MENCARI TARGET';
+    if(D.m>0&&t>D.ign&&Math.abs(D.a-tg.a)<5){ D.trk=1; D.ta=D.a; D.td=tg.d; D.t0=t; D.n++; tambahLog({k:'LOCK',m:'Target '+tg.d+'cm · '+Math.round(D.a)+'°',ago:0}); }
+  }
+  const d=demoBaca(D.a,t);
+  status({a:Math.round(D.a),d,ta:Math.round(D.ta),td:D.td,m:D.m,mn:D.mn,st:stt,lk:D.trk,n:D.n,du:D.trk?Math.floor((t-D.t0)/1000):0,p:D.p,tc:293,hm:72,mu:D.mu,lz:D.lz||(v.lz===2)||(v.lz===1&&D.trk)?1:0,bg:1});
+}
+function demoCmd(p){
+  const [c,...r]=p.split(':'), a=r.join(':');
+  if(c==='mode'){ D.m=+a; D.mn=0; D.trk=0; tambahLog({k:'SYS',m:'Mode '+MODES[D.m],ago:0}); }
+  else if(c==='man'){ D.mn=1; D.man=+a; }
+  else if(c==='mark') tambahLog({k:'MARK',m:'Ditandai '+(S.lk?S.td:S.d>0?S.d:'--')+'cm · '+(S.lk?S.ta:S.a)+'°',ago:0});
+  else if(c==='laser') D.lz=!D.lz;
+  else if(c==='mute') D.mu=D.mu?0:1;
+  else if(c==='set'){ const [k,x]=a.split(':'); C.v[k]=+x; konfig(C); }
+  else if(c==='learn'){ C.aj=+a; konfig(C); if(+a>=0) setTimeout(()=>{ irMasuk(0x52); C.aj=-1; konfig(C); },1600); }
+  else if(c==='relearn') tambahLog({k:'SYS',m:'Merekam peta latar...',ago:0});
+  else if(c==='save') tambahLog({k:'SYS',m:'Pengaturan disimpan',ago:0});
+}
+
+/* ---------- mulai ---------- */
+const paksaDemo=location.protocol==='file:'||/demo/.test(location.search)||!location.hostname||location.protocol==='https:';
+if(paksaDemo) mulaiDemo(); else sambung();
+}
+</script>
+</body>
+</html>

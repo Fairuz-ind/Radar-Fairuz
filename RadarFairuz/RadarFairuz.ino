@@ -1,0 +1,797 @@
+/*
+  ==========================================================
+   RADAR FAIRUZ v1.0  -  ESP32
+   Fairuz Enterprise | _fyruz1
+  ==========================================================
+   Mode   : SAPU (menyapu), LACAK (ikuti objek bergerak),
+            JAGA (diam, bangun saat PIR mendeteksi orang)
+   Kendali: HP (http://radar.fairuz) + remot IR
+   Semua pengaturan diatur dari HP dan tersimpan di ESP32.
+
+   Library (Library Manager):
+   - ESP32Servo          oleh Kevin Harrington
+   - WebSockets          oleh Markus Sattler
+   - IRremote            oleh Armin Joachimsmeyer (versi 4.4 ke atas)
+   Bawaan ESP32: WiFi, WebServer, DNSServer, ESPmDNS, Preferences
+   DHT11 dibaca langsung tanpa library.
+  ==========================================================
+*/
+
+#include <WiFi.h>
+#include <WebServer.h>
+#include <WebSocketsServer.h>
+#include <DNSServer.h>
+#include <ESPmDNS.h>
+#include <Preferences.h>
+#include <ESP32Servo.h>
+#include <IRremote.hpp>
+#include "tipe.h"
+#include "halaman.h"
+
+#define VERSI "1.0"
+
+// ================== PIN (rangkaian terpasang, jangan diubah) ==================
+const int PIN_TRIG   = 13;
+const int PIN_ECHO   = 34;   // lewat pembagi tegangan R1-R2
+const int PIN_SERVO  = 12;
+const int PIN_MERAH  = 25;
+const int PIN_KUNING = 26;
+const int PIN_HIJAU  = 27;
+const int PIN_BUZZER = 14;   // modul low level trigger
+const int PIN_PIR    = 33;
+const int PIN_LASER  = 4;
+const int PIN_DHT    = 32;
+const int PIN_IR     = 19;
+
+const unsigned long PEMANASAN_PIR = 60000;  // PIR butuh +-1 menit setelah menyala
+const IPAddress IP_AP(192, 168, 4, 1);
+
+// ================== PENGATURAN (semua bisa diubah dari HP) ==================
+struct Cfg {
+  int ver;
+  int jB, jW, jM, kp, ks, ka, lk;        // deteksi
+  int sMin, sMax, sp, jd, of, bl;        // servo
+  int lg, ki, wh, bt, wd, ab;            // lacak
+  int pa, cm, pr, aj;                    // jaga / PIR
+  int la, bz, al, lz, sh, br;            // lampu & suara
+  int ia, dh;                            // remot IR, DHT
+  int ir[21];                            // kode tombol remot untuk 21 aksi
+};
+const int CFG_VER = 4;
+Cfg cfg;
+String sSsid, sPass, sHost;      // yang tersimpan
+String runSsid, runPass, runHost; // yang sedang dipakai
+
+// Kode bawaan remot 21 tombol (NEC)
+const int IR_BAWAAN[21] = {0x45,0x46,0x47,0x44,0x40,0x43,0x07,0x15,0x09,0x19,0x0D,
+                           0x16,0x0C,0x18,0x5E,0x08,0x1C,0x5A,0x42,0x52,0x4A};
+
+struct Opt { const char* k; int* p; int mn, mx; };
+Opt opts[] = {
+  {"jB",&cfg.jB,5,150}, {"jW",&cfg.jW,10,250}, {"jM",&cfg.jM,30,400}, {"kp",&cfg.kp,5,80},
+  {"ks",&cfg.ks,0,1}, {"ka",&cfg.ka,0,1}, {"lk",&cfg.lk,5,100},
+  {"sMin",&cfg.sMin,0,90}, {"sMax",&cfg.sMax,90,180}, {"sp",&cfg.sp,1,6}, {"jd",&cfg.jd,10,120},
+  {"of",&cfg.of,-20,20}, {"bl",&cfg.bl,0,1},
+  {"lg",&cfg.lg,3,20}, {"ki",&cfg.ki,1,8}, {"wh",&cfg.wh,5,50}, {"bt",&cfg.bt,0,120},
+  {"wd",&cfg.wd,0,60}, {"ab",&cfg.ab,0,10},
+  {"pa",&cfg.pa,0,1}, {"cm",&cfg.cm,3,60}, {"pr",&cfg.pr,0,180}, {"aj",&cfg.aj,0,1},
+  {"la",&cfg.la,0,1}, {"bz",&cfg.bz,0,2}, {"al",&cfg.al,0,1}, {"lz",&cfg.lz,0,2},
+  {"sh",&cfg.sh,0,1}, {"br",&cfg.br,0,1},
+  {"ia",&cfg.ia,0,1}, {"dh",&cfg.dh,0,1},
+};
+const int N_OPT = sizeof(opts) / sizeof(opts[0]);
+
+void bawaanCfg() {
+  cfg.ver = CFG_VER;
+  cfg.jB = 30; cfg.jW = 60; cfg.jM = 200; cfg.kp = 15; cfg.ks = 1; cfg.ka = 0; cfg.lk = 20;
+  cfg.sMin = 15; cfg.sMax = 165; cfg.sp = 2; cfg.jd = 30; cfg.of = 0; cfg.bl = 0;
+  cfg.lg = 8; cfg.ki = 3; cfg.wh = 15; cfg.bt = 30; cfg.wd = 10; cfg.ab = 3;
+  cfg.pa = 1; cfg.cm = 10; cfg.pr = 90; cfg.aj = 1;
+  cfg.la = 1; cfg.bz = 1; cfg.al = 1; cfg.lz = 0; cfg.sh = 1; cfg.br = 1;
+  cfg.ia = 1; cfg.dh = 1;
+  for (int i = 0; i < 21; i++) cfg.ir[i] = IR_BAWAAN[i];
+}
+
+// ================== OBJEK ==================
+Servo servo;
+WebServer server(80);
+WebSocketsServer ws(81);
+DNSServer dns;
+Preferences prefs;
+
+// ================== STATUS ==================
+Mode mode = M_SAPU;
+St st = S_REKAM;
+bool manual = false;
+int manAng = 90;
+
+float ang = 90;
+int arah = 1;
+int jarak = -1;
+unsigned long tAksi = 0;
+
+int16_t bg[181];          // peta latar: -2 = belum tahu, -1 = kosong, >0 = jarak (cm)
+uint8_t bgMiss[181], bgHit[181];
+bool bgSiap = false;
+
+unsigned long kunciMulai = 0, abaikanSampai = 0, cariMulai = 0;
+float tAng = 90; int tJarak = -1;
+unsigned long lacakMulai = 0, terakhirLihat = 0, refT = 0;
+float refA = 0; int refJ = 0;
+int fase = 0; bool hit[3] = {false, false, false};
+int jumlah = 0;
+
+bool laserPaksa = false, bisu = false, laserNyala = false;
+unsigned long bipSampai = 0, alarmSampai = 0, kilatLaser = 0, restartPada = 0;
+int ajari = -1;
+
+int pirStat = 3;  // 0 aman, 1 gerak, 2 pemanasan, 3 nonaktif
+bool pirLama = false;
+unsigned long pirLogT = 0;
+
+volatile bool hpPutus = false;   // ada HP yang keluar dari WiFi
+float suhu = NAN, lembap = NAN;
+unsigned long dhtT = 0, tKirim = 0;
+
+// ================== LOG ==================
+Log logs[20];
+int logN = 0, logHead = 0;
+
+String esc(const String& s) {
+  String o; o.reserve(s.length() + 4);
+  for (unsigned i = 0; i < s.length(); i++) {
+    char c = s[i];
+    if (c == '"' || c == '\\') o += '\\';
+    if ((uint8_t)c >= 32) o += c;
+  }
+  return o;
+}
+
+String logJson(const Log& L) {
+  return String("{\"t\":\"log\",\"k\":\"") + L.k + "\",\"m\":\"" + esc(L.m) +
+         "\",\"ago\":" + String((millis() - L.t) / 1000) + "}";
+}
+
+void tambahLog(const char* k, const String& m) {
+  Log& L = logs[logHead];
+  L.t = millis();
+  strlcpy(L.k, k, sizeof(L.k));
+  strlcpy(L.m, m.c_str(), sizeof(L.m));
+  logHead = (logHead + 1) % 20;
+  if (logN < 20) logN++;
+  String j = logJson(L);
+  ws.broadcastTXT(j);
+  Serial.printf("[%s] %s\n", k, m.c_str());
+}
+
+// ================== SIMPAN / MUAT ==================
+void muat() {
+  bawaanCfg();
+  sSsid = "RADAR-FAIRUZ"; sPass = "fairuz123"; sHost = "radar.fairuz";
+  prefs.begin("radar", true);
+  if (prefs.getBytesLength("cfg") == sizeof(Cfg)) {
+    Cfg t;
+    prefs.getBytes("cfg", &t, sizeof(t));
+    if (t.ver == CFG_VER) cfg = t;
+  }
+  sSsid = prefs.getString("ssid", sSsid);
+  sPass = prefs.getString("pass", sPass);
+  sHost = prefs.getString("host", sHost);
+  prefs.end();
+}
+
+void simpan() {
+  prefs.begin("radar", false);
+  prefs.putBytes("cfg", &cfg, sizeof(cfg));
+  prefs.putString("ssid", sSsid);
+  prefs.putString("pass", sPass);
+  prefs.putString("host", sHost);
+  prefs.end();
+}
+
+String labelHost() {
+  String l = runHost;
+  int t = l.indexOf('.');
+  if (t > 0) l = l.substring(0, t);
+  return l.length() ? l : String("radar");
+}
+
+String jsonCfg() {
+  String s = "{\"t\":\"cfg\",\"v\":{";
+  for (int i = 0; i < N_OPT; i++) {
+    if (i) s += ',';
+    s += '"'; s += opts[i].k; s += "\":"; s += *opts[i].p;
+  }
+  s += "},\"ir\":[";
+  for (int i = 0; i < 21; i++) { if (i) s += ','; s += cfg.ir[i]; }
+  bool rst = (sSsid != runSsid) || (sPass != runPass) || (sHost != runHost);
+  s += "],\"ssid\":\"" + esc(sSsid) + "\",\"pass\":\"" + esc(sPass) + "\",\"host\":\"" + esc(sHost) +
+       "\",\"ip\":\"" + WiFi.softAPIP().toString() + "\",\"ver\":\"" VERSI "\",\"aj\":" + ajari +
+       ",\"rst\":" + (rst ? "true" : "false") + "}";
+  return s;
+}
+
+void kirimCfg() { String c = jsonCfg(); ws.broadcastTXT(c); }
+
+// ================== ALAT BANTU ==================
+int idx(float a) { return constrain((int)lround(a), 0, 180); }
+
+void tulisServo(float a) {
+  int x = cfg.bl ? 180 - (int)lround(a) : (int)lround(a);
+  servo.write(constrain(x + cfg.of, 0, 180));
+}
+
+void bip(int ms) { if (cfg.bz && !bisu) bipSampai = millis() + ms; }
+void alarm() { if (cfg.bz && !bisu) alarmSampai = millis() + 900; }
+
+int ukur() {
+  digitalWrite(PIN_TRIG, LOW);  delayMicroseconds(2);
+  digitalWrite(PIN_TRIG, HIGH); delayMicroseconds(10);
+  digitalWrite(PIN_TRIG, LOW);
+  unsigned long batas = (unsigned long)cfg.jM * 60 + 600;
+  long dur = pulseIn(PIN_ECHO, HIGH, batas);
+  if (dur == 0) return -1;
+  // kecepatan suara (cm/us), dikoreksi suhu bila DHT11 aktif
+  float v = (cfg.ks && !isnan(suhu)) ? (331.3f + 0.606f * suhu) / 10000.0f : 0.0343f;
+  int cm = (int)(dur * v / 2.0f);
+  if (cm < 2 || cm > cfg.jM) return -1;
+  return cm;
+}
+
+int bgAt(int i) {
+  if (bg[i] != -2) return bg[i];
+  for (int j = 1; j <= 4; j++) {
+    if (i - j >= 0 && bg[i - j] != -2) return bg[i - j];
+    if (i + j <= 180 && bg[i + j] != -2) return bg[i + j];
+  }
+  return -2;
+}
+
+// apakah jarak d di sudut i berbeda dari peta latar (= objek baru / bergerak)
+bool beda(int i, int d) {
+  if (d < 0 || d > cfg.jM) return false;
+  int b = bgAt(i);
+  if (b == -2) return false;
+  if (b == -1) return true;
+  return (b - d) >= cfg.kp;
+}
+
+void belajar(float a, int d) {
+  int i = idx(a);
+  if (d > 0) {
+    bgMiss[i] = 0;
+    bg[i] = (bg[i] <= 0) ? d : (bg[i] * 3 + d) / 4;
+  } else if (++bgMiss[i] >= 3) {
+    bgMiss[i] = 3;
+    bg[i] = -1;
+  }
+}
+
+void serap(float a, int d) {
+  for (int j = -cfg.lg; j <= cfg.lg; j++) { int i = idx(a + j); bg[i] = d; bgHit[i] = 0; }
+}
+
+void langkah() {
+  ang += arah * cfg.sp;
+  if (ang >= cfg.sMax) { ang = cfg.sMax; arah = -1; }
+  if (ang <= cfg.sMin) { ang = cfg.sMin; arah = 1; }
+  tulisServo(ang);
+}
+
+const char* namaMode(int m) { return m == 0 ? "SAPU" : m == 1 ? "LACAK" : "JAGA"; }
+
+St dasar() {
+  if (manual) return S_MANUAL;
+  if (!bgSiap) return S_REKAM;
+  if (mode == M_SAPU) return S_SAPU;
+  if (mode == M_JAGA && cfg.pa) return S_DIAM;
+  return S_CARI;
+}
+
+void keDiam() { st = S_DIAM; ang = cfg.pr; tulisServo(ang); tAksi = millis() + 300; }
+
+void mulaiRekam() {
+  for (int i = 0; i <= 180; i++) { bg[i] = -2; bgMiss[i] = 0; bgHit[i] = 0; }
+  bgSiap = false;
+  manual = false;
+  ang = cfg.sMin; arah = 1;
+  tulisServo(ang);
+  tAksi = millis() + 700;
+  st = S_REKAM;
+  tambahLog("SYS", "Merekam peta latar...");
+}
+
+void setMode(int m) {
+  mode = (Mode)constrain(m, 0, 2);
+  manual = false;
+  if (st == S_REKAM) return;          // selesaikan rekam dulu
+  st = dasar();
+  if (st == S_DIAM) keDiam();
+  tambahLog("SYS", String("Mode ") + namaMode(mode));
+}
+
+void setManual(int a) {
+  manual = true;
+  manAng = constrain(a, 0, 180);
+  if (st == S_REKAM) bgSiap = true;   // rekam dihentikan, peta parsial tetap dipakai
+  st = S_MANUAL;
+}
+
+void mulaiLacak(float a, int d) {
+  st = S_LACAK;
+  tAng = a; tJarak = d;
+  lacakMulai = terakhirLihat = refT = millis();
+  refA = a; refJ = d;
+  fase = 0; hit[0] = hit[2] = false; hit[1] = true;
+  jumlah++;
+  alarm();
+  tambahLog("LOCK", "Target " + String(d) + "cm · " + String((int)a) + "°");
+}
+
+void selesaiLacak(const char* alasan) {
+  unsigned long now = millis();
+  tambahLog("SCAN", String(alasan) + " (" + String((now - lacakMulai) / 1000) + " dtk)");
+  abaikanSampai = now + (unsigned long)cfg.ab * 1000;
+  if (mode == M_JAGA && cfg.pa) keDiam();
+  else st = S_CARI;
+}
+
+void tandai() {
+  int dj = (st == S_LACAK || st == S_KUNCI) ? tJarak : jarak;
+  int aa = (st == S_LACAK || st == S_KUNCI) ? (int)tAng : (int)ang;
+  tambahLog("MARK", "Ditandai " + (dj > 0 ? String(dj) + "cm" : String("--")) + " · " + String(aa) + "°");
+  bip(120);
+  kilatLaser = millis() + 480;
+}
+
+void aturNilai(const String& k, int v) {
+  for (int i = 0; i < N_OPT; i++) {
+    if (k == opts[i].k) { *opts[i].p = constrain(v, opts[i].mn, opts[i].mx); break; }
+  }
+  if (cfg.jW < cfg.jB) cfg.jW = cfg.jB;
+  if (cfg.sMax - cfg.sMin < 20) cfg.sMax = min(180, cfg.sMin + 20);
+  if (k == "pa" && mode == M_JAGA && !manual && st != S_REKAM && st != S_LACAK) {
+    st = dasar();
+    if (st == S_DIAM) keDiam();
+  }
+  if (k == "pr" && st == S_DIAM) keDiam();
+}
+
+void aksi(int i) {
+  switch (i) {
+    case 0: setMode(M_SAPU); break;
+    case 1: setMode(M_LACAK); break;
+    case 2: setMode(M_JAGA); break;
+    case 3: setManual((manual ? manAng : (int)ang) - 5); break;
+    case 4: setManual((manual ? manAng : (int)ang) + 5); break;
+    case 5: tandai(); break;
+    case 6: aturNilai("jB", cfg.jB - 5); kirimCfg(); break;
+    case 7: aturNilai("jB", cfg.jB + 5); kirimCfg(); break;
+    case 8: laserPaksa = !laserPaksa; break;
+    case 9: mulaiRekam(); break;
+    case 10: bisu = !bisu; break;
+    default:
+      if (i >= 11 && i <= 20) setManual(cfg.sMin + (cfg.sMax - cfg.sMin) * (i - 11) / 9);
+  }
+}
+
+// ================== PERINTAH DARI HP ==================
+void perintah(const String& s) {
+  int c = s.indexOf(':');
+  String cmd = c < 0 ? s : s.substring(0, c);
+  String arg = c < 0 ? "" : s.substring(c + 1);
+
+  if (cmd == "mode") setMode(arg.toInt());
+  else if (cmd == "man") setManual(arg.toInt());
+  else if (cmd == "mark") tandai();
+  else if (cmd == "laser") laserPaksa = !laserPaksa;
+  else if (cmd == "mute") bisu = !bisu;
+  else if (cmd == "act") aksi(arg.toInt());
+  else if (cmd == "set") {
+    int c2 = arg.indexOf(':');
+    if (c2 > 0) { aturNilai(arg.substring(0, c2), arg.substring(c2 + 1).toInt()); kirimCfg(); }
+  }
+  else if (cmd == "str") {
+    int c2 = arg.indexOf(':');
+    if (c2 > 0) {
+      String k = arg.substring(0, c2), v = arg.substring(c2 + 1);
+      v.trim();
+      if (k == "ssid" && v.length() > 0 && v.length() <= 31) sSsid = v;
+      else if (k == "pass" && (v.length() == 0 || (v.length() >= 8 && v.length() <= 63))) sPass = v;
+      else if (k == "host" && v.length() > 0 && v.length() <= 40) { v.toLowerCase(); sHost = v; }
+      kirimCfg();
+    }
+  }
+  else if (cmd == "save") { simpan(); tambahLog("SYS", "Pengaturan disimpan"); kirimCfg(); }
+  else if (cmd == "reset") { bawaanCfg(); simpan(); tambahLog("SYS", "Pengaturan kembali ke awal"); kirimCfg(); }
+  else if (cmd == "restart") { tambahLog("SYS", "Restart..."); restartPada = millis() + 600; }
+  else if (cmd == "relearn") mulaiRekam();
+  else if (cmd == "learn") { ajari = constrain(arg.toInt(), -1, 20); kirimCfg(); }
+  else if (cmd == "irclr") {
+    int i = arg.toInt();
+    if (i >= 0 && i < 21) { cfg.ir[i] = -1; kirimCfg(); }
+  }
+}
+
+void wsEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t len) {
+  if (type == WStype_CONNECTED) {
+    String c = jsonCfg();
+    ws.sendTXT(num, c);
+    for (int i = 0; i < logN; i++) {
+      String j = logJson(logs[(logHead - logN + i + 20) % 20]);
+      ws.sendTXT(num, j);
+    }
+    return;
+  }
+  if (type != WStype_TEXT) return;
+  String s; s.reserve(len);
+  for (size_t i = 0; i < len; i++) s += (char)payload[i];
+  perintah(s);
+}
+
+// ================== HALAMAN WEB ==================
+void halaman() {
+  String h = server.hostHeader();
+  h.toLowerCase();
+  bool ok = h.length() == 0 || h == runHost || h == WiFi.softAPIP().toString() || h == labelHost() + ".local";
+  if (!ok) {  // captive portal: arahkan semua alamat lain ke radar.fairuz
+    server.sendHeader("Location", "http://" + runHost + "/", true);
+    server.send(302, "text/plain", "");
+    return;
+  }
+  server.sendHeader("Content-Encoding", "gzip");
+  server.sendHeader("Cache-Control", "no-cache");
+  server.send_P(200, "text/html", (const char*)HALAMAN_GZ, HALAMAN_GZ_LEN);
+}
+
+// ================== SENSOR & REMOT ==================
+// Dipanggil otomatis begitu penerima IR selesai menangkap sesuatu.
+// Kedipan gangguan cahaya (pendek) langsung dibuang supaya penerima
+// selalu siap menangkap awal sinyal remot berikutnya.
+void IRAM_ATTR irSelesai() {
+  if (IrReceiver.irparams.rawlen < 3 || IrReceiver.irparams.rawbuf[1] < 40) {   // < 2 ms = bukan sinyal remot
+    IrReceiver.irparams.StateForISR = IR_REC_STATE_IDLE;
+  }
+}
+
+void bacaIR() {
+  if (!IrReceiver.decode()) return;
+  IRData& r = IrReceiver.decodedIRData;
+  bool ulang = r.flags & IRDATA_FLAGS_IS_REPEAT;
+  // laporan ke Serial Monitor (abaikan gangguan pendek)
+  if (r.protocol != UNKNOWN || r.numberOfBits > 8) {
+    Serial.printf("[IR] protokol=%s kode=0x%02X bits=%d%s%s\n", getProtocolString(r.protocol), r.command,
+                  r.numberOfBits, ulang ? " (ditahan)" : "", cfg.ia ? "" : " -> REMOT NONAKTIF di pengaturan");
+  }
+  if (cfg.ia && r.protocol != UNKNOWN) {   // terima NEC, NEC2, ONKYO, dll.
+    int kode = r.command;
+    if (!ulang) { String j = String("{\"t\":\"ir\",\"c\":") + kode + "}"; ws.broadcastTXT(j); }
+    if (ajari >= 0 && !ulang) {
+      for (int i = 0; i < 21; i++) if (cfg.ir[i] == kode) cfg.ir[i] = -1;
+      cfg.ir[ajari] = kode;
+      tambahLog("IR", "Tombol diajarkan (kode " + String(kode) + ")");
+      ajari = -1;
+      bip(80);
+      kirimCfg();
+    } else {
+      for (int i = 0; i < 21; i++) {
+        if (cfg.ir[i] == kode) {
+          bool bolehUlang = (i == 3 || i == 4 || i == 6 || i == 7);
+          if (!ulang || bolehUlang) { aksi(i); if (cfg.br && !ulang) bip(40); }
+          break;
+        }
+      }
+    }
+  }
+  IrReceiver.resume();
+}
+
+void bacaPIR(unsigned long now) {
+  if (!cfg.pa) { pirStat = 3; pirLama = false; return; }
+  if (now < PEMANASAN_PIR) { pirStat = 2; return; }
+  bool v = digitalRead(PIN_PIR);
+  pirStat = v ? 1 : 0;
+  if (v && !pirLama && now - pirLogT > 5000) {
+    tambahLog("PIR", "Gerakan terdeteksi");
+    pirLogT = now;
+    if (cfg.aj) alarm();
+  }
+  if (v && mode == M_JAGA && !manual) {
+    if (st == S_DIAM && now >= abaikanSampai) { st = S_CARI; cariMulai = now; }
+    else if (st == S_CARI) cariMulai = now;
+  }
+  pirLama = v;
+}
+
+// ---------- DHT11 tanpa library ----------
+// tunggu selama pin bernilai 'level'; hasil = lama (us) atau -1 jika kelamaan
+int32_t tungguDHT(int level, uint32_t batas) {
+  uint32_t t0 = micros();
+  while (digitalRead(PIN_DHT) == level) {
+    if (micros() - t0 > batas) return -1;
+  }
+  return (int32_t)(micros() - t0);
+}
+
+bool ambilBitDHT(uint8_t d[5]) {
+  if (tungguDHT(HIGH, 100) < 0) return false;   // sensor menarik LOW
+  if (tungguDHT(LOW, 100) < 0) return false;    // LOW ~80us
+  if (tungguDHT(HIGH, 100) < 0) return false;   // HIGH ~80us
+  for (int i = 0; i < 40; i++) {
+    if (tungguDHT(LOW, 80) < 0) return false;   // awal bit ~50us
+    int32_t hi = tungguDHT(HIGH, 100);          // 26-28us = 0, 70us = 1
+    if (hi < 0) return false;
+    d[i / 8] <<= 1;
+    if (hi > 40) d[i / 8] |= 1;
+  }
+  return true;
+}
+
+bool bacaDHT11(float& t, float& h) {
+  static portMUX_TYPE kunci = portMUX_INITIALIZER_UNLOCKED;
+  uint8_t d[5] = {0, 0, 0, 0, 0};
+  pinMode(PIN_DHT, OUTPUT);
+  digitalWrite(PIN_DHT, LOW);
+  delay(20);                       // sinyal mulai (min 18 ms)
+  digitalWrite(PIN_DHT, HIGH);
+  delayMicroseconds(30);
+  pinMode(PIN_DHT, INPUT_PULLUP);
+  portENTER_CRITICAL(&kunci);      // waktu harus tepat, jangan diganggu
+  bool ok = ambilBitDHT(d);
+  portEXIT_CRITICAL(&kunci);
+  if (!ok) return false;
+  if (((d[0] + d[1] + d[2] + d[3]) & 0xFF) != d[4]) return false;   // checksum
+  h = d[0] + d[1] * 0.1f;
+  t = d[2] + (d[3] & 0x7F) * 0.1f;
+  if (d[3] & 0x80) t = -t;
+  return true;
+}
+
+void bacaDHT(unsigned long now) {
+  if (!cfg.dh) { suhu = lembap = NAN; return; }
+  if (now - dhtT < 4000 || !IrReceiver.isIdle()) return;
+  dhtT = now;
+  float t, h;
+  if (bacaDHT11(t, h)) { suhu = t; lembap = h; }
+}
+
+// ================== LOGIKA GERAK ==================
+void gerak(unsigned long now) {
+  if (now < tAksi) return;
+  switch (st) {
+    case S_REKAM: {
+      ang += cfg.sp;
+      if (ang > cfg.sMax) ang = cfg.sMax;
+      tulisServo(ang);
+      int d = ukur(); jarak = d;
+      belajar(ang, d);
+      if (ang >= cfg.sMax) {
+        bgSiap = true;
+        tambahLog("SYS", "Peta latar siap");
+        st = dasar();
+        if (st == S_DIAM) { keDiam(); return; }
+        arah = -1;
+      }
+      tAksi = now + cfg.jd;
+    } break;
+
+    case S_SAPU: {
+      langkah();
+      int d = ukur(); jarak = d;
+      belajar(ang, d);
+      if (cfg.ka && d > 0 && d <= cfg.jB && now >= abaikanSampai) {
+        st = S_KUNCI; kunciMulai = now; tAng = ang; tJarak = d;
+        jumlah++; alarm();
+        tambahLog("LOCK", "Terkunci " + String(d) + "cm · " + String((int)ang) + "°");
+      }
+      tAksi = now + cfg.jd;
+    } break;
+
+    case S_KUNCI: {
+      int d = ukur(); jarak = d;
+      if (d > 0) tJarak = d;
+      if (d < 0 || d > cfg.jB + 5 || now - kunciMulai > (unsigned long)cfg.lk * 100) {
+        st = S_SAPU;
+        abaikanSampai = now + max(1500UL, (unsigned long)cfg.ab * 1000);
+      }
+      tAksi = now + cfg.jd;
+    } break;
+
+    case S_CARI: {
+      if (mode == M_JAGA && cfg.pa && now - cariMulai > (unsigned long)cfg.cm * 1000) {
+        tambahLog("SCAN", "Pencarian selesai, tidak ada target");
+        keDiam();
+        return;
+      }
+      langkah();
+      int d = ukur(); jarak = d;
+      int i = idx(ang);
+      if (now >= abaikanSampai && beda(i, d)) {
+        int d2 = ukur();
+        if (beda(i, d2)) {
+          if (++bgHit[i] > 4) { bg[i] = min(d, d2); bgHit[i] = 0; }   // objek diam baru -> jadi latar
+          else { mulaiLacak(ang, min(d, d2)); tAksi = now + cfg.jd; return; }
+        }
+      } else {
+        bgHit[i] = 0;
+        belajar(ang, d);
+      }
+      tAksi = now + cfg.jd;
+    } break;
+
+    case S_LACAK: {
+      int d = ukur(); jarak = d;
+      int sisi = (fase == 1) ? 0 : (fase == 3) ? 2 : 1;
+      bool h = d > 0 && d <= cfg.jM && (abs(d - tJarak) <= max(25, tJarak / 3) || beda(idx(ang), d));
+      hit[sisi] = h;
+      if (h) { terakhirLihat = now; if (sisi == 1 || !hit[1]) tJarak = d; }
+      if (sisi != 1) {
+        if (hit[0] && !hit[2]) tAng -= cfg.ki;
+        else if (hit[2] && !hit[0]) tAng += cfg.ki;
+        tAng = constrain(tAng, (float)cfg.sMin, (float)cfg.sMax);
+      }
+      if (now - terakhirLihat > (unsigned long)cfg.wh * 100) { selesaiLacak("Target hilang"); return; }
+      if (cfg.bt && now - lacakMulai > (unsigned long)cfg.bt * 1000) { selesaiLacak("Batas waktu melacak"); return; }
+      if (cfg.wd) {
+        if (fabs(tAng - refA) > 4 || abs(tJarak - refJ) > 6) { refA = tAng; refJ = tJarak; refT = now; }
+        else if (now - refT > (unsigned long)cfg.wd * 1000) { serap(tAng, tJarak); selesaiLacak("Target diam"); return; }
+      }
+      const float geser[4] = {0, -1, 0, 1};
+      fase = (fase + 1) % 4;
+      ang = constrain(tAng + geser[fase] * cfg.lg, (float)cfg.sMin, (float)cfg.sMax);
+      tulisServo(ang);
+      tAksi = now + cfg.jd + cfg.lg * 3 + 20;
+    } break;
+
+    case S_DIAM: {
+      jarak = ukur();
+      tAksi = now + 150;
+    } break;
+
+    case S_MANUAL: {
+      ang = manAng;
+      tulisServo(ang);
+      jarak = ukur();
+      tAksi = now + cfg.jd;
+    } break;
+  }
+}
+
+// ================== LED, BUZZER, LASER ==================
+void keluaran(unsigned long now) {
+  bool aktifT = (st == S_LACAK || st == S_KUNCI);
+  int dj = aktifT ? tJarak : jarak;
+  bool dekat = dj > 0 && dj <= cfg.jB;
+  bool wasp  = dj > 0 && dj <= cfg.jW;
+
+  bool r = false, y = false, g = false;
+  if (cfg.la) {
+    if (st == S_REKAM) y = (now / 250) % 2;
+    else { r = dekat || aktifT; y = wasp && !r; g = !r && !y; }
+  }
+  digitalWrite(PIN_MERAH, r);
+  digitalWrite(PIN_KUNING, y);
+  digitalWrite(PIN_HIJAU, g);
+
+  bool b = false;
+  if (cfg.bz && !bisu) {
+    if (now < alarmSampai) b = ((alarmSampai - now) / 100) % 2;
+    else if (now < bipSampai) b = true;
+    else if (cfg.bz == 1 && (dekat || aktifT)) {
+      unsigned long per = aktifT ? 150 : map(constrain(dj, 1, cfg.jB), 1, cfg.jB, 90, 450);
+      b = (now % per) < 35;
+    }
+  }
+  digitalWrite(PIN_BUZZER, cfg.al ? !b : b);
+
+  bool lz = laserPaksa || cfg.lz == 2 || (cfg.lz == 1 && aktifT);
+  if (now < kilatLaser) lz = ((kilatLaser - now) / 80) % 2;
+  laserNyala = lz;
+  digitalWrite(PIN_LASER, lz);
+}
+
+const char* teksStatus() {
+  switch (st) {
+    case S_REKAM:  return "MEREKAM LATAR";
+    case S_SAPU:   return "MENYAPU";
+    case S_KUNCI:  return "TARGET TERKUNCI";
+    case S_CARI:   return mode == M_JAGA ? "MENCARI TARGET" : "MEMINDAI GERAKAN";
+    case S_LACAK:  return "MELACAK TARGET";
+    case S_DIAM:   return pirStat == 2 ? "PIR BERSIAP" : "MENJAGA";
+    case S_MANUAL: return "MANUAL";
+  }
+  return "";
+}
+
+void kirimStatus(unsigned long now) {
+  if (now - tKirim < 70) return;
+  tKirim = now;
+  if (ws.connectedClients() == 0) return;
+  bool aktifT = (st == S_LACAK || st == S_KUNCI);
+  int du = st == S_LACAK ? (now - lacakMulai) / 1000 : st == S_KUNCI ? (now - kunciMulai) / 1000 : 0;
+  char b[300];
+  snprintf(b, sizeof(b),
+    "{\"t\":\"s\",\"a\":%d,\"d\":%d,\"ta\":%d,\"td\":%d,\"m\":%d,\"mn\":%d,\"st\":\"%s\",\"lk\":%d,"
+    "\"n\":%d,\"du\":%d,\"p\":%d,\"tc\":%d,\"hm\":%d,\"mu\":%d,\"lz\":%d,\"bg\":%d}",
+    (int)lround(ang), jarak, (int)lround(tAng), tJarak, (int)mode, manual, teksStatus(), aktifT,
+    jumlah, du, pirStat, isnan(suhu) ? -999 : (int)lround(suhu * 10), isnan(lembap) ? -1 : (int)lround(lembap),
+    bisu, laserNyala, bgSiap);
+  ws.broadcastTXT(b);
+}
+
+// ================== SETUP & LOOP ==================
+void setup() {
+  Serial.begin(115200);
+  pinMode(PIN_TRIG, OUTPUT);
+  pinMode(PIN_ECHO, INPUT);
+  pinMode(PIN_MERAH, OUTPUT);
+  pinMode(PIN_KUNING, OUTPUT);
+  pinMode(PIN_HIJAU, OUTPUT);
+  pinMode(PIN_BUZZER, OUTPUT);
+  pinMode(PIN_LASER, OUTPUT);
+  pinMode(PIN_PIR, INPUT);
+  digitalWrite(PIN_LASER, LOW);
+
+  muat();
+  runSsid = sSsid; runPass = sPass; runHost = sHost;
+  digitalWrite(PIN_BUZZER, cfg.al ? HIGH : LOW);   // buzzer diam
+
+  ESP32PWM::allocateTimer(0);
+  servo.setPeriodHertz(50);
+  servo.attach(PIN_SERVO, 500, 2400);
+  tulisServo(90);
+
+  pinMode(PIN_DHT, INPUT_PULLUP);
+
+  // tes lampu saat menyala
+  digitalWrite(PIN_MERAH, HIGH);  delay(200);
+  digitalWrite(PIN_KUNING, HIGH); delay(200);
+  digitalWrite(PIN_HIJAU, HIGH);  delay(200);
+  digitalWrite(PIN_MERAH, LOW); digitalWrite(PIN_KUNING, LOW); digitalWrite(PIN_HIJAU, LOW);
+
+  WiFi.mode(WIFI_AP);
+  WiFi.softAPConfig(IP_AP, IP_AP, IPAddress(255, 255, 255, 0));
+  WiFi.softAP(runSsid.c_str(), runPass.length() >= 8 ? runPass.c_str() : NULL);
+  dns.setErrorReplyCode(DNSReplyCode::NoError);
+  dns.start(53, "*", IP_AP);
+  if (MDNS.begin(labelHost().c_str())) MDNS.addService("http", "tcp", 80);
+
+  server.on("/", halaman);
+  server.onNotFound(halaman);
+  server.begin();
+  ws.begin();
+  ws.onEvent(wsEvent);
+  ws.enableHeartbeat(3000, 2000, 2);   // buang koneksi HP yang sudah mati
+  WiFi.onEvent([](arduino_event_id_t e) { hpPutus = true; }, ARDUINO_EVENT_WIFI_AP_STADISCONNECTED);
+  IrReceiver.begin(PIN_IR, DISABLE_LED_FEEDBACK);
+  IrReceiver.registerReceiveCompleteCallback(irSelesai);
+
+  mulaiRekam();
+  bip(150);
+
+  Serial.println();
+  Serial.println("=== RADAR FAIRUZ SIAP ===");
+  Serial.println("WiFi   : " + runSsid);
+  Serial.println("Alamat : http://" + runHost + "  (cadangan: http://" + labelHost() + ".local / http://192.168.4.1)");
+}
+
+void loop() {
+  dns.processNextRequest();
+  server.handleClient();
+  ws.loop();
+  if (hpPutus) {          // HP keluar dari WiFi: tutup koneksinya agar alat tidak macet menunggu
+    hpPutus = false;
+    ws.disconnect();
+    Serial.println("[WiFi] HP terputus, koneksi ditutup");
+  }
+
+  unsigned long now = millis();
+  bacaIR();
+  bacaPIR(now);
+  bacaDHT(now);
+  gerak(now);
+  keluaran(now);
+  kirimStatus(now);
+
+  if (restartPada && now > restartPada) ESP.restart();
+}
