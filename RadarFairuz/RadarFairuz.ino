@@ -1,10 +1,13 @@
 /*
   ==========================================================
-   RADAR FAIRUZ v1.0  -  ESP32
+   RADAR FAIRUZ v2.0  -  ESP32  (tampilan Liquid Glass)
    Fairuz Enterprise | _fyruz1
   ==========================================================
    Mode   : SAPU (menyapu), LACAK (ikuti objek bergerak),
-            JAGA (diam, bangun saat PIR mendeteksi orang)
+            JAGA (diam, bangun saat PIR mendeteksi orang), MANUAL
+   Baru v2: tampilan liquid glass, peta ruangan, zona pintu & zona
+            diabaikan, deteksi pintu dibuka, riwayat 24 jam,
+            jadwal jaga otomatis, buzzer senyap, simpan otomatis.
    Kendali: HP (http://radar.fairuz) + remot IR
    Semua pengaturan diatur dari HP dan tersimpan di ESP32.
 
@@ -28,7 +31,7 @@
 #include "tipe.h"
 #include "halaman.h"
 
-#define VERSI "1.0"
+#define VERSI "2.0"
 
 // ================== PIN (rangkaian terpasang, jangan diubah) ==================
 const int PIN_TRIG   = 13;
@@ -56,8 +59,14 @@ struct Cfg {
   int la, bz, al, lz, sh, br;            // lampu & suara
   int ia, dh;                            // remot IR, DHT
   int ir[21];                            // kode tombol remot untuk 21 aksi
+  // ---- baru di v2 ----
+  int zp, zpA, zpB, zpD;                 // zona pintu: aktif, sudut awal, sudut akhir, perubahan jarak (cm)
+  int zi, ziA, ziB;                      // zona diabaikan: aktif, sudut awal, sudut akhir
+  int jo, j1, j2;                        // jadwal jaga otomatis: aktif, mulai & selesai (menit dari 00:00)
+  int sy;                                // buzzer senyap (hanya peringatan di HP)
 };
-const int CFG_VER = 4;
+const int CFG_VER = 5;
+const size_t CFG_V4_LEN = offsetof(Cfg, zp);   // ukuran pengaturan versi 1.0
 Cfg cfg;
 String sSsid, sPass, sHost;      // yang tersimpan
 String runSsid, runPass, runHost; // yang sedang dipakai
@@ -78,8 +87,17 @@ Opt opts[] = {
   {"la",&cfg.la,0,1}, {"bz",&cfg.bz,0,2}, {"al",&cfg.al,0,1}, {"lz",&cfg.lz,0,2},
   {"sh",&cfg.sh,0,1}, {"br",&cfg.br,0,1},
   {"ia",&cfg.ia,0,1}, {"dh",&cfg.dh,0,1},
+  {"zp",&cfg.zp,0,1}, {"zpA",&cfg.zpA,0,90}, {"zpB",&cfg.zpB,0,90}, {"zpD",&cfg.zpD,10,150},
+  {"zi",&cfg.zi,0,1}, {"ziA",&cfg.ziA,90,180}, {"ziB",&cfg.ziB,90,180},
+  {"jo",&cfg.jo,0,1}, {"j1",&cfg.j1,0,1439}, {"j2",&cfg.j2,0,1439}, {"sy",&cfg.sy,0,1},
 };
 const int N_OPT = sizeof(opts) / sizeof(opts[0]);
+
+void bawaanV2() {
+  cfg.zp = 1; cfg.zpA = 0; cfg.zpB = 25; cfg.zpD = 40;
+  cfg.zi = 0; cfg.ziA = 150; cfg.ziB = 180;
+  cfg.jo = 0; cfg.j1 = 22 * 60; cfg.j2 = 5 * 60 + 30; cfg.sy = 0;
+}
 
 void bawaanCfg() {
   cfg.ver = CFG_VER;
@@ -90,6 +108,7 @@ void bawaanCfg() {
   cfg.la = 1; cfg.bz = 1; cfg.al = 1; cfg.lz = 0; cfg.sh = 1; cfg.br = 1;
   cfg.ia = 1; cfg.dh = 1;
   for (int i = 0; i < 21; i++) cfg.ir[i] = IR_BAWAAN[i];
+  bawaanV2();
 }
 
 // ================== OBJEK ==================
@@ -130,11 +149,35 @@ bool pirLama = false;
 unsigned long pirLogT = 0;
 
 volatile bool hpPutus = false;   // ada HP yang keluar dari WiFi
+unsigned long simpanPada = 0;      // simpan otomatis beberapa detik setelah pengaturan diubah
+
+// jam: diambil dari HP setiap kali tersambung (ESP32 tidak punya jam sendiri)
+long jamDasar = -1;                // detik lokal saat millis() = 0
+bool jamTahu() { return jamDasar >= 0; }
+long detikSekarang() { return jamDasar + (long)(millis() / 1000); }
+int menitHari() { return (int)((detikSekarang() % 86400L) / 60); }
+int jamKe() { return menitHari() / 60; }
+long hariKe() { return detikSekarang() / 86400L; }
+
+// riwayat 24 jam
+uint16_t jamCnt[24];
+int16_t jamSuhu[24];
+long hariRiwayat = -1;
+bool riwayatBerubah = false;
+
+// zona pintu
+int16_t refPintu[91];              // jarak normal di zona pintu (direkam bersama peta latar)
+bool pintuBuka = false;
+uint8_t pintuHit = 0, pintuOk = 0;
+unsigned long pintuT = 0;
+
+// jadwal
+bool dalamJadwal = false;
 float suhu = NAN, lembap = NAN;
 unsigned long dhtT = 0, tKirim = 0;
 
 // ================== LOG ==================
-Log logs[20];
+Log logs[30];
 int logN = 0, logHead = 0;
 
 String esc(const String& s) {
@@ -157,8 +200,8 @@ void tambahLog(const char* k, const String& m) {
   L.t = millis();
   strlcpy(L.k, k, sizeof(L.k));
   strlcpy(L.m, m.c_str(), sizeof(L.m));
-  logHead = (logHead + 1) % 20;
-  if (logN < 20) logN++;
+  logHead = (logHead + 1) % 30;
+  if (logN < 30) logN++;
   String j = logJson(L);
   ws.broadcastTXT(j);
   Serial.printf("[%s] %s\n", k, m.c_str());
@@ -169,10 +212,15 @@ void muat() {
   bawaanCfg();
   sSsid = "RADAR-FAIRUZ"; sPass = "fairuz123"; sHost = "radar.fairuz";
   prefs.begin("radar", true);
-  if (prefs.getBytesLength("cfg") == sizeof(Cfg)) {
+  size_t n = prefs.getBytesLength("cfg");
+  if (n == sizeof(Cfg)) {
     Cfg t;
     prefs.getBytes("cfg", &t, sizeof(t));
     if (t.ver == CFG_VER) cfg = t;
+  } else if (n == CFG_V4_LEN) {          // pengaturan dari versi 1.0: dipakai lagi, ditambah yang baru
+    Cfg t;
+    prefs.getBytes("cfg", &t, CFG_V4_LEN);
+    if (t.ver == 4) { memcpy(&cfg, &t, CFG_V4_LEN); cfg.ver = CFG_VER; bawaanV2(); }
   }
   sSsid = prefs.getString("ssid", sSsid);
   sPass = prefs.getString("pass", sPass);
@@ -207,7 +255,7 @@ String jsonCfg() {
   bool rst = (sSsid != runSsid) || (sPass != runPass) || (sHost != runHost);
   s += "],\"ssid\":\"" + esc(sSsid) + "\",\"pass\":\"" + esc(sPass) + "\",\"host\":\"" + esc(sHost) +
        "\",\"ip\":\"" + WiFi.softAPIP().toString() + "\",\"ver\":\"" VERSI "\",\"aj\":" + ajari +
-       ",\"rst\":" + (rst ? "true" : "false") + "}";
+       ",\"rst\":" + (rst ? "true" : "false") + ",\"jk\":" + (jamTahu() ? "true" : "false") + "}";
   return s;
 }
 
@@ -221,8 +269,9 @@ void tulisServo(float a) {
   servo.write(constrain(x + cfg.of, 0, 180));
 }
 
-void bip(int ms) { if (cfg.bz && !bisu) bipSampai = millis() + ms; }
-void alarm() { if (cfg.bz && !bisu) alarmSampai = millis() + 900; }
+bool bolehBunyi() { return cfg.bz && !bisu && !cfg.sy; }
+void bip(int ms) { if (bolehBunyi()) bipSampai = millis() + ms; }
+void alarm() { if (bolehBunyi()) alarmSampai = millis() + 900; }
 
 int ukur() {
   digitalWrite(PIN_TRIG, LOW);  delayMicroseconds(2);
@@ -248,7 +297,14 @@ int bgAt(int i) {
 }
 
 // apakah jarak d di sudut i berbeda dari peta latar (= objek baru / bergerak)
+bool diZonaAbaikan(int i) {
+  if (!cfg.zi) return false;
+  int a = min(cfg.ziA, cfg.ziB), b = max(cfg.ziA, cfg.ziB);
+  return i >= a && i <= b;
+}
+
 bool beda(int i, int d) {
+  if (diZonaAbaikan(i)) return false;
   if (d < 0 || d > cfg.jM) return false;
   int b = bgAt(i);
   if (b == -2) return false;
@@ -279,6 +335,63 @@ void langkah() {
 }
 
 const char* namaMode(int m) { return m == 0 ? "SAPU" : m == 1 ? "LACAK" : "JAGA"; }
+
+// ---------- riwayat 24 jam ----------
+void cekHari() {
+  if (!jamTahu()) return;
+  long h = hariKe();
+  if (h != hariRiwayat) {
+    for (int i = 0; i < 24; i++) { jamCnt[i] = 0; jamSuhu[i] = -999; }
+    hariRiwayat = h; riwayatBerubah = true;
+  }
+}
+void catatKejadian() {
+  if (!jamTahu()) return;
+  cekHari();
+  jamCnt[jamKe()]++;
+  riwayatBerubah = true;
+}
+String jsonRiwayat() {
+  String s = "{\"t\":\"hist\",\"jk\":"; s += jamTahu() ? "true" : "false"; s += ",\"c\":[";
+  for (int i = 0; i < 24; i++) { if (i) s += ','; s += jamCnt[i]; }
+  s += "],\"s\":[";
+  for (int i = 0; i < 24; i++) { if (i) s += ','; s += jamSuhu[i]; }
+  s += "]}";
+  return s;
+}
+String jsonPeta() {
+  String s = "{\"t\":\"map\",\"bg\":[";
+  for (int i = 0; i <= 180; i++) { if (i) s += ','; s += bg[i]; }
+  s += "]}";
+  return s;
+}
+
+// ---------- zona pintu ----------
+bool diZonaPintu(int i) {
+  int a = min(cfg.zpA, cfg.zpB), b = max(cfg.zpA, cfg.zpB);
+  return cfg.zp && i >= a && i <= b && i <= 90;
+}
+void simpanRefPintu() {
+  for (int i = 0; i <= 90; i++) refPintu[i] = bg[i];
+}
+// dipanggil setiap ada hasil ukur: jarak di zona pintu jauh lebih dekat dari biasanya = daun pintu terbuka
+void cekPintu(float a, int d, unsigned long now) {
+  int i = idx(a);
+  if (!bgSiap || !diZonaPintu(i)) return;
+  int r = refPintu[i];
+  bool dekat = d > 0 && (r == -1 || (r > 0 && r - d >= cfg.zpD));
+  if (dekat) {
+    pintuOk = 0;
+    if (++pintuHit >= 2 && !pintuBuka && now - pintuT > 8000) {
+      pintuBuka = true; pintuT = now; catatKejadian();
+      tambahLog("DOOR", "Pintu dibuka · " + String(d) + "cm · " + String(i) + "°");
+      bip(200);
+    }
+  } else if (d > 0 || r == -1) {
+    pintuHit = 0;
+    if (pintuBuka && ++pintuOk >= 4) { pintuBuka = false; tambahLog("DOOR", "Pintu tertutup"); }
+  }
+}
 
 St dasar() {
   if (manual) return S_MANUAL;
@@ -324,6 +437,7 @@ void mulaiLacak(float a, int d) {
   refA = a; refJ = d;
   fase = 0; hit[0] = hit[2] = false; hit[1] = true;
   jumlah++;
+  catatKejadian();
   alarm();
   tambahLog("LOCK", "Target " + String(d) + "cm · " + String((int)a) + "°");
 }
@@ -382,6 +496,18 @@ void perintah(const String& s) {
   String arg = c < 0 ? "" : s.substring(c + 1);
 
   if (cmd == "mode") setMode(arg.toInt());
+  else if (cmd == "time") {               // jam dari HP: detik waktu lokal
+    long t = arg.toInt();
+    if (t > 1600000000L) {
+      bool baru = !jamTahu();
+      jamDasar = t - (long)(millis() / 1000);
+      cekHari();
+      if (baru) { tambahLog("SYS", "Jam disetel dari HP"); kirimCfg(); }
+      String h = jsonRiwayat(); ws.broadcastTXT(h);
+    }
+  }
+  else if (cmd == "peta") { String p = jsonPeta(); ws.broadcastTXT(p); }
+  else if (cmd == "hist") { String h = jsonRiwayat(); ws.broadcastTXT(h); }
   else if (cmd == "man") setManual(arg.toInt());
   else if (cmd == "mark") tandai();
   else if (cmd == "laser") laserPaksa = !laserPaksa;
@@ -389,7 +515,7 @@ void perintah(const String& s) {
   else if (cmd == "act") aksi(arg.toInt());
   else if (cmd == "set") {
     int c2 = arg.indexOf(':');
-    if (c2 > 0) { aturNilai(arg.substring(0, c2), arg.substring(c2 + 1).toInt()); kirimCfg(); }
+    if (c2 > 0) { aturNilai(arg.substring(0, c2), arg.substring(c2 + 1).toInt()); kirimCfg(); simpanPada = millis() + 3000; }
   }
   else if (cmd == "str") {
     int c2 = arg.indexOf(':');
@@ -402,14 +528,14 @@ void perintah(const String& s) {
       kirimCfg();
     }
   }
-  else if (cmd == "save") { simpan(); tambahLog("SYS", "Pengaturan disimpan"); kirimCfg(); }
+  else if (cmd == "save") { simpan(); simpanPada = 0; tambahLog("SYS", "Pengaturan disimpan"); kirimCfg(); }
   else if (cmd == "reset") { bawaanCfg(); simpan(); tambahLog("SYS", "Pengaturan kembali ke awal"); kirimCfg(); }
   else if (cmd == "restart") { tambahLog("SYS", "Restart..."); restartPada = millis() + 600; }
   else if (cmd == "relearn") mulaiRekam();
   else if (cmd == "learn") { ajari = constrain(arg.toInt(), -1, 20); kirimCfg(); }
   else if (cmd == "irclr") {
     int i = arg.toInt();
-    if (i >= 0 && i < 21) { cfg.ir[i] = -1; kirimCfg(); }
+    if (i >= 0 && i < 21) { cfg.ir[i] = -1; kirimCfg(); simpanPada = millis() + 3000; }
   }
 }
 
@@ -417,8 +543,10 @@ void wsEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t len) {
   if (type == WStype_CONNECTED) {
     String c = jsonCfg();
     ws.sendTXT(num, c);
+    { String p = jsonPeta(); ws.sendTXT(num, p); }
+    { String h = jsonRiwayat(); ws.sendTXT(num, h); }
     for (int i = 0; i < logN; i++) {
-      String j = logJson(logs[(logHead - logN + i + 20) % 20]);
+      String j = logJson(logs[(logHead - logN + i + 30) % 30]);
       ws.sendTXT(num, j);
     }
     return;
@@ -473,6 +601,7 @@ void bacaIR() {
       ajari = -1;
       bip(80);
       kirimCfg();
+      simpanPada = millis() + 3000;
     } else {
       for (int i = 0; i < 21; i++) {
         if (cfg.ir[i] == kode) {
@@ -567,7 +696,10 @@ void gerak(unsigned long now) {
       belajar(ang, d);
       if (ang >= cfg.sMax) {
         bgSiap = true;
+        simpanRefPintu();
+        pintuBuka = false; pintuHit = pintuOk = 0;
         tambahLog("SYS", "Peta latar siap");
+        { String p = jsonPeta(); ws.broadcastTXT(p); }
         st = dasar();
         if (st == S_DIAM) { keDiam(); return; }
         arah = -1;
@@ -578,10 +710,11 @@ void gerak(unsigned long now) {
     case S_SAPU: {
       langkah();
       int d = ukur(); jarak = d;
-      belajar(ang, d);
+      cekPintu(ang, d, now);
+      if (!(diZonaPintu(idx(ang)) && pintuBuka)) belajar(ang, d);
       if (cfg.ka && d > 0 && d <= cfg.jB && now >= abaikanSampai) {
         st = S_KUNCI; kunciMulai = now; tAng = ang; tJarak = d;
-        jumlah++; alarm();
+        jumlah++; catatKejadian(); alarm();
         tambahLog("LOCK", "Terkunci " + String(d) + "cm · " + String((int)ang) + "°");
       }
       tAksi = now + cfg.jd;
@@ -605,7 +738,9 @@ void gerak(unsigned long now) {
       }
       langkah();
       int d = ukur(); jarak = d;
+      cekPintu(ang, d, now);
       int i = idx(ang);
+      if (diZonaPintu(i) && pintuBuka) { tAksi = now + cfg.jd; break; }   // pintu terbuka: jangan dikira penyusup
       if (now >= abaikanSampai && beda(i, d)) {
         int d2 = ukur();
         if (beda(i, d2)) {
@@ -652,6 +787,7 @@ void gerak(unsigned long now) {
       ang = manAng;
       tulisServo(ang);
       jarak = ukur();
+      cekPintu(ang, jarak, now);
       tAksi = now + cfg.jd;
     } break;
   }
@@ -674,7 +810,7 @@ void keluaran(unsigned long now) {
   digitalWrite(PIN_HIJAU, g);
 
   bool b = false;
-  if (cfg.bz && !bisu) {
+  if (bolehBunyi()) {
     if (now < alarmSampai) b = ((alarmSampai - now) / 100) % 2;
     else if (now < bipSampai) b = true;
     else if (cfg.bz == 1 && (dekat || aktifT)) {
@@ -703,19 +839,37 @@ const char* teksStatus() {
   return "";
 }
 
+void urusJadwal(unsigned long now) {
+  static unsigned long t = 0, tH = 0;
+  if (now - t < 1000) return;
+  t = now;
+  if (!jamTahu()) return;
+  cekHari();
+  if (!isnan(suhu)) {                     // suhu tertinggi tiap jam
+    int16_t v = (int16_t)lround(suhu * 10); int j = jamKe();
+    if (jamSuhu[j] == -999 || v > jamSuhu[j]) { jamSuhu[j] = v; riwayatBerubah = true; }
+  }
+  int m = menitHari();
+  bool di = cfg.jo && (cfg.j1 <= cfg.j2 ? (m >= cfg.j1 && m < cfg.j2) : (m >= cfg.j1 || m < cfg.j2));
+  if (di && !dalamJadwal) { tambahLog("SYS", "Jadwal jaga malam dimulai"); if (mode != M_JAGA || manual) setMode(M_JAGA); }
+  if (!di && dalamJadwal) tambahLog("SYS", "Jadwal jaga malam selesai");
+  dalamJadwal = di;
+  if (riwayatBerubah && now - tH > 2000 && ws.connectedClients()) { tH = now; riwayatBerubah = false; String h = jsonRiwayat(); ws.broadcastTXT(h); }
+}
+
 void kirimStatus(unsigned long now) {
   if (now - tKirim < 70) return;
   tKirim = now;
   if (ws.connectedClients() == 0) return;
   bool aktifT = (st == S_LACAK || st == S_KUNCI);
   int du = st == S_LACAK ? (now - lacakMulai) / 1000 : st == S_KUNCI ? (now - kunciMulai) / 1000 : 0;
-  char b[300];
+  char b[340];
   snprintf(b, sizeof(b),
     "{\"t\":\"s\",\"a\":%d,\"d\":%d,\"ta\":%d,\"td\":%d,\"m\":%d,\"mn\":%d,\"st\":\"%s\",\"lk\":%d,"
-    "\"n\":%d,\"du\":%d,\"p\":%d,\"tc\":%d,\"hm\":%d,\"mu\":%d,\"lz\":%d,\"bg\":%d}",
+    "\"n\":%d,\"du\":%d,\"p\":%d,\"tc\":%d,\"hm\":%d,\"mu\":%d,\"lz\":%d,\"bg\":%d,\"dr\":%d,\"jd\":%d}",
     (int)lround(ang), jarak, (int)lround(tAng), tJarak, (int)mode, manual, teksStatus(), aktifT,
     jumlah, du, pirStat, isnan(suhu) ? -999 : (int)lround(suhu * 10), isnan(lembap) ? -1 : (int)lround(lembap),
-    bisu, laserNyala, bgSiap);
+    bisu, laserNyala, bgSiap, pintuBuka, dalamJadwal);
   ws.broadcastTXT(b);
 }
 
@@ -732,6 +886,7 @@ void setup() {
   pinMode(PIN_PIR, INPUT);
   digitalWrite(PIN_LASER, LOW);
 
+  for (int i = 0; i < 24; i++) { jamCnt[i] = 0; jamSuhu[i] = -999; }
   muat();
   runSsid = sSsid; runPass = sPass; runHost = sHost;
   digitalWrite(PIN_BUZZER, cfg.al ? HIGH : LOW);   // buzzer diam
@@ -770,7 +925,7 @@ void setup() {
   bip(150);
 
   Serial.println();
-  Serial.println("=== RADAR FAIRUZ SIAP ===");
+  Serial.println("=== RADAR FAIRUZ v" VERSI " SIAP ===");
   Serial.println("WiFi   : " + runSsid);
   Serial.println("Alamat : http://" + runHost + "  (cadangan: http://" + labelHost() + ".local / http://192.168.4.1)");
 }
@@ -792,6 +947,8 @@ void loop() {
   gerak(now);
   keluaran(now);
   kirimStatus(now);
+  urusJadwal(now);
+  if (simpanPada && now > simpanPada) { simpanPada = 0; simpan(); }
 
   if (restartPada && now > restartPada) ESP.restart();
 }
