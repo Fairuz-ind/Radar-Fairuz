@@ -25,6 +25,7 @@ uint8_t cariOled(TwoWire& w) {
   return 0;
 }
 
+bool layarFitur(unsigned long now);   // di fitur.h
 // ---------------- MATA (model Kotak Cowok, dinamis) ----------------
 // Ekspresi: santai, melirik, curiga, kaget, mengantuk, senang, marah + mode pesan.
 // Gerak memakai "pegas" (sedikit memantul), pupil ikut arah pandangan, kedipan kelopak realistis.
@@ -147,6 +148,7 @@ void gambarMata(unsigned long now) {
     eksFlag = 4; tLalu = now;
     return;
   }
+  if (layarFitur(now)) { tLalu = now; return; }   // fitur tambahan (fitur.h)
   float dt = tLalu ? batas((now - tLalu) / 1000.0f, 0.005f, 0.08f) : 0.033f; tLalu = now;
   bool getar, kunci;
   Eks baru = pilihEkspresi(now, getar, kunci);
@@ -414,3 +416,5 @@ void mulaiOled() {
   Serial.printf("OLED status: %s\n", adaStat ? "terpasang" : "tidak ditemukan (SDA 18, SCL 23)");
   if (adaMata || adaStat) xTaskCreatePinnedToCore(tugasLayar, "layar", 4096, NULL, 1, NULL, 0);
 }
+
+#include "fitur.h"   // 7 fitur tambahan

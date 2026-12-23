@@ -152,6 +152,12 @@ input[type=time]{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,
 .vbox input[type=range]{width:100%}
 .vck{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:14px}.vck input{width:20px;height:20px;accent-color:#7ff0ff}
 
+.fb{padding:10px 14px;border-radius:14px;font-size:11px;letter-spacing:1.5px;flex:none}
+.lagu{padding:6px 10px}.lagu .lr{display:flex;align-items:center;gap:10px;padding:8px 2px;border-bottom:1px solid rgba(255,255,255,.07)}.lagu .lr:last-child{border:0}
+.lagu .lr b{flex:1;font-size:15px}.lagu .lr button{width:40px;height:40px;border-radius:50%;padding:0;font-size:14px}
+.lagu .lr.on b{color:#8ff0ff}.fnote{display:block;font-size:12px;opacity:.55;margin:8px 4px 0}
+#dock .it{font-size:8.5px;letter-spacing:.6px}
+
 .chips{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
 .chip{font-size:10px;letter-spacing:1.2px;padding:6px 11px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);color:rgba(220,230,250,.75)}
 .chip.al{background:rgba(255,95,122,.15);border-color:rgba(255,95,122,.5);color:#ffb3c1}
@@ -230,6 +236,23 @@ details .in .row,details .in .sl{background:rgba(255,255,255,.03);border:1px sol
   <div id="evs"></div>
  </section>
 
+ <!-- ================= FITUR ================= -->
+ <section class="page" id="p-fitur">
+  <div class="h orb" style="margin-top:14px">LAYAR MATA</div>
+  <div class="gl row"><div><b>🎬 Video ke layar</b><small>Pilih video dari HP, langsung tampil di OLED</small></div><button class="gl orb fb" id="fVideo">BUKA</button></div>
+  <div class="gl row"><div><b>💻 Layar diretas</b><small>Iseng: hujan kode, SYSTEM HACKED, lalu pulih</small></div><button class="gl orb fb" id="fRetas">RETAS!</button></div>
+  <div class="h orb">OTOMATIS</div>
+  <div class="gl row"><div><b>🎆 Hitung mundur Tahun Baru</b><small id="fTb">menunggu jam dari HP…</small></div><button class="sw" data-sw="tb" aria-label="Hitung mundur Tahun Baru"></button></div>
+  <div class="gl row"><div><b>👋 Sapaan sesuai jam</b><small>Menyapa saat ada yang lewat, sekali tiap pagi/siang/sore/malam</small></div><button class="sw" data-sw="sj" aria-label="Sapaan sesuai jam"></button></div>
+  <div class="gl row"><div><b>👻 Mode horor</b><small>Mata kosong; ada gerakan → "di belakangmu…" + seringai</small></div><button class="sw" data-sw="hr" aria-label="Mode horor"></button></div>
+  <div class="gl row"><div><b>🏆 Mode pameran</b><small>Slide fitur Radar Fairuz bergantian dengan mata</small></div><button class="sw" data-sw="pm" aria-label="Mode pameran"></button></div>
+  <div class="h orb">INTERAKSI</div>
+  <div class="gl row"><div><b>✋ Mengikuti tanganmu</b><small>Kepala & mata mengejar tangan (jarak &lt; 80 cm)</small></div><button class="sw" id="fIkut" aria-label="Mengikuti tangan"></button></div>
+  <div class="h orb">LAGU 8-BIT</div>
+  <div class="gl lagu" id="fLagu"></div>
+  <small class="fnote">Pakai buzzer: PASIF = nada & melodi, AKTIF = hanya irama. LED ikut menari.</small>
+ </section>
+
  <!-- ================= ATUR ================= -->
  <section class="page" id="p-atur">
   <div class="h orb" style="margin-top:14px">CEPAT</div>
@@ -255,6 +278,7 @@ details .in .row,details .in .sl{background:rgba(255,255,255,.03);border:1px sol
  <button class="it orb"><svg viewBox="0 0 24 24"><path d="M3 18a9 9 0 0 1 18 0"/><path d="M7 18a5 5 0 0 1 10 0"/><g class="i-sweep"><path d="M12 18 17.5 9"/></g><circle cx="12" cy="18" r="1" fill="currentColor"/></svg>RADAR</button>
  <button class="it orb"><svg viewBox="0 0 24 24"><g class="i-map"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></g></svg>PETA</button>
  <button class="it orb"><svg viewBox="0 0 24 24"><g><path class="i-bar" d="M5 21v-8"/><path class="i-bar" d="M10 21V5"/><path class="i-bar" d="M15 21v-6"/><path class="i-bar" d="M20 21V9"/></g></svg>RIWAYAT</button>
+ <button class="it orb"><svg viewBox="0 0 24 24"><g><path d="M12 3l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.8z"/></g></svg>FITUR</button>
  <button class="it orb"><svg viewBox="0 0 24 24"><g class="i-gear"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></g></svg>ATUR</button>
 </nav><button class="gl fab" id="fab" aria-label="Laser"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 1.5v5M12 17.5v5M1.5 12h5M17.5 12h5"/><circle class="dot" cx="12" cy="12" r="2" fill="none"/></svg></button></div>
 
@@ -365,7 +389,7 @@ function sambung(){
  ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}terima(m)};
 }
 function terima(m){
- if(m.t==='s')status(m);
+ if(m.t==='s'){status(m);fiturUI(m)}
  else if(m.t==='cfg')konfig(m);
  else if(m.t==='log')logMasuk(m);
  else if(m.t==='map'){m.bg.forEach((v,i)=>BG[i]=v);drawMap()}
@@ -379,7 +403,7 @@ let segPickT=0, alarmOn=false;
 function status(m){
  const naik=m.lk&&!S.lk, prev=S;if(m._dir===undefined)m._dir=Math.sign(m.a-prev.a)||prev._dir||1;S=m;const t=now();
  if(m.d>0)PTS[m.a]={d:m.d,t};
- if(m.ex!==undefined)MATA.set(m.ex,m.eg||0);
+ if(m.ex!==undefined)MATA.set(m.ex,m.eg||0,m.fx||0);
  if(naik){suara('lock');if(m.m===2&&!m.mn)mulaiAlarm()}
  if(!m.lk&&alarmOn)stopAlarm();
  const idx=m.mn?3:m.m;if(segBar.i!==idx&&t-segPickT>600)segBar.go(idx);
@@ -404,7 +428,7 @@ function mulaiAlarm(){alarmOn=true;theme();$('flash').classList.add('on');showAl
 function stopAlarm(){alarmOn=false;theme();$('flash').classList.remove('on')}
 
 // ================= TEMA =================
-const THEMES={0:['#1d4fff','#7a2cff'],1:['#00a2ff','#00c9b8'],2:['#1a2a6c','#3a1f7a'],3:['#1f6bff','#00b3c7'],alarm:['#ff2d55','#ff6a1a'],peta:['#00b39b','#2a4dff'],riwayat:['#5a3dff','#ff3d7f'],atur:['#2a5bff','#00a2ff']};
+const THEMES={0:['#1d4fff','#7a2cff'],1:['#00a2ff','#00c9b8'],2:['#1a2a6c','#3a1f7a'],3:['#1f6bff','#00b3c7'],alarm:['#ff2d55','#ff6a1a'],peta:['#00b39b','#2a4dff'],riwayat:['#5a3dff','#ff3d7f'],atur:['#2a5bff','#00a2ff'],fitur:['#7a2cff','#ff3dbb']};
 function theme(){const k=alarmOn?'alarm':page!=='radar'?page:(S.mn?3:S.m);const t=THEMES[k],st=document.documentElement.style;st.setProperty('--g1',t[0]);st.setProperty('--g2',t[1])}
 
 // ================= SUARA & GETAR =================
@@ -563,7 +587,7 @@ function renderAtur(){if(!C){$('adv').innerHTML='<p class="note">Menunggu data d
 function renderZona(){if(!C)return;document.querySelectorAll('#p-peta [data-r],#p-atur [data-r]').forEach(el=>{const o=opt(el.dataset.r);if(geserK===o.k)return;el.innerHTML=slHTML(o,C.v[o.k])});pasangSlider($('p-peta'));pasangSwitch($('p-peta'));pasangSlider($('p-atur'))}
 const m2t=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'),t2m=s=>{const[a,b]=s.split(':');return(+a)*60+(+b)};
 function konfig(m){C=m;
- pasangSwitch(document.querySelector('#p-atur'));
+ pasangSwitch(document.querySelector('#p-atur'));pasangSwitch(document.querySelector('#p-fitur'));
  if(document.activeElement!==$('j1'))$('j1').value=m2t(C.v.j1);if(document.activeElement!==$('j2'))$('j2').value=m2t(C.v.j2);
  const ae=document.activeElement;const ngetik=ae&&ae.tagName==='INPUT'&&ae.type!=='range';
  if(!geserK&&!ngetik)renderAtur();else if(geserK)SC.forEach(o=>{if(o.k===geserK)return;const el=document.querySelector(`[data-k="${o.k}"]`);if(el&&o.t==='r'){el.value=C.v[o.k];const v=$('v_'+o.k);if(v)v.textContent=teks(o,C.v[o.k])}});
@@ -580,9 +604,9 @@ document.addEventListener('pointerdown',e=>{const gl=e.target.closest('.gl');if(
  q.style.left=(e.clientX-r.left)+'px';q.style.top=(e.clientY-r.top)+'px';gl.appendChild(q);setTimeout(()=>q.remove(),800);gl.classList.add('press')});
 ['pointerup','pointercancel','pointerleave'].forEach(n=>document.addEventListener(n,()=>document.querySelectorAll('.gl.press').forEach(x=>x.classList.remove('press'))));
 const segBar=new Liquid($('seg'),k=>{segPickT=now();if(k<3)kirim('mode:'+k);else kirim('man:'+S.a);$('man').classList.toggle('on',k===3);buzz(12);suara('klik')});
-const PAGES=['radar','peta','riwayat','atur'];
+const PAGES=['radar','peta','riwayat','fitur','atur'];
 const dockBar=new Liquid($('dock'),k=>{page=PAGES[k];document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id==='p-'+page));
- $('ttl').textContent=page==='radar'?'RADAR FAIRUZ':page.toUpperCase();if(page!=='radar')$('sub').textContent=page==='peta'?'peta ruangan & zona':page==='riwayat'?'24 jam terakhir':'tersimpan otomatis di ESP32';
+ $('ttl').textContent=page==='radar'?'RADAR FAIRUZ':page.toUpperCase();if(page!=='radar')$('sub').textContent=page==='peta'?'peta ruangan & zona':page==='riwayat'?'24 jam terakhir':page==='fitur'?'fitur tambahan layar mata':'tersimpan otomatis di ESP32';
  theme();resize();renderEvents();if(page==='peta')kirim('peta');if(page==='riwayat')kirim('hist');buzz(10)});dockBar.go(0);
 $('fab').onclick=()=>{kirim('laser');buzz(15);suara('klik')};$('kL').onclick=()=>{kirim('laser');buzz(15)};
 $('bMark').onclick=()=>{kirim('mark');buzz(15)};$('bMute').onclick=()=>{kirim('mute');buzz(15)};
@@ -626,7 +650,8 @@ const MATA=(()=>{
  function rr(x,y,w,h,r,fill=true){r=Math.max(.5,r);o.beginPath();o.moveTo(x+r,y);o.arcTo(x+w,y,x+w,y+h,r);o.arcTo(x+w,y+h,x,y+h,r);o.arcTo(x,y+h,x,y,r);o.arcTo(x,y,x+w,y,r);o.closePath();fill?o.fill():o.stroke()}
  function garis(x0,y0,x1,y1,w){o.strokeStyle='#fff';o.lineWidth=w;o.beginPath();o.moveTo(x0,y0);o.lineTo(x1,y1);o.stroke()}
  function bintang(x,y,r){poly([x,y-r,x+r/3,y-r/3,x+r,y,x+r/3,y+r/3,x,y+r,x-r/3,y+r/3,x-r,y,x-r/3,y-r/3],'#fff')}
- function set(e,g){if(g===3||g===4)g=0;if(e!==ex){const lama=ex;ex=e;exT=now();if(e===3||(lama===4&&e!==4)){pSx.v=1.35;pSy.v=1.4;pOy.v=-6}}eg=g}
+ let fxNama='';const FXN=['','Tahun Baru','Sapaan','Mode horor','Diretas!','Ikut tangan','Lagu 8-bit','Pameran'];
+ function set(e,g,fx){fxNama=g===5?FXN[fx]||'Fitur':'';if(g===3||g===4||g===5)g=0;if(e!==ex){const lama=ex;ex=e;exT=now();if(e===3||(lama===4&&e!==4)){pSx.v=1.35;pSy.v=1.4;pOy.v=-6}}eg=g}
  function pesan(m){msg=m.slice(0,60);msgT=now();msgLama=900+(118+msg.length*12)/55*1000*3+700}
  function nk(t){const d=t-kedipT;if(d<70)return d/70;if(d<100)return 1;if(d<240)return 1-(d-100)/140;return 0}
  function draw(t){
@@ -683,7 +708,8 @@ const MATA=(()=>{
   c.fillStyle='#020305';c.fillRect(0,0,cv.width,cv.height);c.fillStyle=marah?'#ff8ea0':'#aee6ff';c.globalAlpha=mati?.15:1;
   for(let y=0;y<64;y++)for(let x=0;x<128;x++){const i=(y*128+x)*4,on=d[i+3]>110&&d[i]>110;if(on!==inv)c.fillRect(x*SK,y*SK,SK-1,SK-1)}
   c.globalAlpha=1;$('eyeCard').classList.toggle('marah',marah);
-  $('eyeTx').textContent=mati?'Layar mati':psn?'Menampilkan pesan':marah?(eg===2?'MENGUNCI!':eg===1?'MEMUNCAK!':NAMA[6]):NAMA[ex]}
+  if(fxNama){c.fillStyle='#020305';c.fillRect(0,0,cv.width,cv.height);c.fillStyle='#aee6ff';c.font=`bold ${cv.height/4}px monospace`;c.textAlign='center';c.fillText(fxNama,cv.width/2,cv.height*.6);c.textAlign='start'}
+  $('eyeTx').textContent=fxNama?fxNama:mati?'Layar mati':psn?'Menampilkan pesan':marah?(eg===2?'MENGUNCI!':eg===1?'MEMUNCAK!':NAMA[6]):NAMA[ex]}
  function gambarVideo(){c.fillStyle='#020305';c.fillRect(0,0,cv.width,cv.height);c.fillStyle='#aee6ff';
   for(let y=0;y<64;y++)for(let x=0;x<128;x++)if(vBit[y*128+x])c.fillRect(x*SK,y*SK,SK-1,SK-1);$('eyeCard').classList.remove('marah');$('eyeTx').textContent='Memutar video'}
  function video(b){vBit=b;vT=now()}
@@ -747,12 +773,24 @@ const VID=(()=>{
  return{berhenti}
 })();
 
+// ================= TAB FITUR =================
+const JUDUL=['Twinkle Twinkle','Happy Birthday','Ode to Joy','Jingle Bells','Mars Robot'];
+$('fLagu').innerHTML=JUDUL.map((j,i)=>`<div class="lr" data-i="${i}"><b>${j}</b><button class="gl" data-lg="${i}" aria-label="Putar ${j}">▶</button></div>`).join('');
+$('fLagu').onclick=e=>{const b=e.target.closest('[data-lg]');if(!b)return;const i=+b.dataset.lg;kirim('lagu:'+(S.lg===i?-1:i));suara('klik');buzz(10)};
+$('fVideo').onclick=()=>{$('vSheet').classList.add('buka');suara('klik')};
+$('fRetas').onclick=()=>{kirim('retas');toast('💻','Layar diretas!','kembali normal dalam 6 detik');buzz([20,40,20])};
+$('fIkut').onclick=()=>{kirim('ikut:'+(S.ik?0:1));$('fIkut').classList.toggle('on',!S.ik);suara('klik');buzz(10)};
+function fiturUI(m){$('fIkut').classList.toggle('on',!!m.ik);
+ document.querySelectorAll('#fLagu .lr').forEach(r=>{const on=+r.dataset.i===m.lg;r.classList.toggle('on',on);r.querySelector('button').textContent=on?'■':'▶'})}
+setInterval(()=>{const d=new Date(),ny=new Date(d.getFullYear()+1,0,1),s=Math.max(0,Math.floor((ny-d)/1000));
+ $('fTb').textContent=`${Math.floor(s/86400)} hari ${String(Math.floor(s%86400/3600)).padStart(2,'0')}:${String(Math.floor(s%3600/60)).padStart(2,'0')} lagi menuju ${ny.getFullYear()}`},1000);
+
 // ================= MODE DEMO: meniru alat (dipakai saat dibuka dari file / tanpa ESP32) =================
 let DM=null;
 function mulaiDemo(){
  if(demo)return;demo=true;if(ws){ws.onclose=null;try{ws.close()}catch(e){}}setLink('demo');
  const v={jB:30,jW:60,jM:400,kp:15,ks:1,ka:0,lk:20,sMin:0,sMax:180,sp:2,jd:30,of:0,bl:0,lg:8,ki:3,wh:15,bt:30,wd:10,ab:3,pa:1,cm:10,pr:90,aj:1,la:1,bz:1,al:1,lz:1,sh:1,br:1,ia:1,dh:1,
-  zp:1,zpA:0,zpB:25,zpD:40,zi:0,ziA:150,ziB:180,jo:0,j1:1320,j2:330,sy:0,om:1,ob:70,ot:30,ok:1,bj:0,rs:9,rp:2};
+  zp:1,zpA:0,zpB:25,zpD:40,zi:0,ziA:150,ziB:180,jo:0,j1:1320,j2:330,sy:0,om:1,ob:70,ot:30,ok:1,bj:0,rs:9,rp:2,tb:1,sj:1,hr:0,pm:0};
  DM={ex:5,exP:-1,exS:0,boot:performance.now(),st:'REKAM',m:0,mn:0,man:90,a:0,dir:1,ta:90,td:-1,lk:0,n:0,lz:0,mu:0,p:0,cari:0,ign:0,t0:0,bg:new Array(181).fill(-2),door:0,doorT:0,doorAng:0,doorOpen:false,person:null,last:performance.now()};
  const h=new Date().getHours(),c=new Array(24).fill(0),s=new Array(24).fill(-999);
  for(let i=0;i<=h;i++){c[i]=[0,0,1,0,0,0,1,3,2,1,0,1,2,1,0,1,0,2,3,1,0,0,1,0][i]||0;s[i]=Math.round((27+3*Math.sin((i-8)/24*2*Math.PI))*10)}
@@ -796,7 +834,7 @@ function demoTick(){
   else if(DM.doorOpen&&DM.doorAng<5){DM.doorOpen=false;dLog('DOOR','Pintu tertutup')}}}
  const lz=DM.lz||v.lz===2||(v.lz===1&&DM.lk)?1:0;
  const prevA=S.a;
- terima({t:'s',a:Math.round(DM.a),d,ta:Math.round(DM.ta),td:DM.td,m:DM.m,mn:DM.mn,st,lk:DM.lk,n:DM.n,du:DM.lk?Math.floor((t-DM.t0)/1000):0,p:DM.p,tc:285,hm:62,mu:DM.mu,lz,bg:DM.st!=='REKAM'?1:0,dr:DM.doorOpen?1:0,jd:0,rk:st==='MEREKAM LATAR'?Math.min(99,Math.round((DM.a-0)/180*100)):-1,...dEks(t,st),_dir:Math.sign(Math.round(DM.a)-prevA)||S._dir||1});
+ terima({t:'s',a:Math.round(DM.a),d,ta:Math.round(DM.ta),td:DM.td,m:DM.m,mn:DM.mn,st,lk:DM.lk,n:DM.n,du:DM.lk?Math.floor((t-DM.t0)/1000):0,p:DM.p,tc:285,hm:62,mu:DM.mu,lz,bg:DM.st!=='REKAM'?1:0,dr:DM.doorOpen?1:0,jd:0,ik:DM.ik?1:0,lg:(DM.lg>=0&&t<DM.lgS)?DM.lg:-1,fx:t<(DM.fxS||0)?DM.fx:(DM.ik?5:(DM.lg>=0&&t<DM.lgS?6:0)),rk:st==='MEREKAM LATAR'?Math.min(99,Math.round((DM.a-0)/180*100)):-1,...dEks(t,st),...((t<(DM.fxS||0)||DM.ik||(DM.lg>=0&&t<DM.lgS))?{eg:5}:{}),_dir:Math.sign(Math.round(DM.a)-prevA)||S._dir||1});
 }
 function dEks(t,st){let e=0,g=0;
  if(t<DM.exS){e=DM.exP;if(e===7){e=6;g=2}else if(e===8){e=6;g=1}}
@@ -810,6 +848,9 @@ function dEks(t,st){let e=0,g=0;
 function demoCmd(p){const i=p.indexOf(':'),c=i<0?p:p.slice(0,i),a=i<0?'':p.slice(i+1);
  if(c==='sapa'){DM.exP=5;DM.exS=performance.now()+2500}
  else if(c==='eks'){DM.exP=+a;DM.exS=performance.now()+5000}
+ else if(c==='retas'){DM.fx=4;DM.fxS=performance.now()+6000}
+ else if(c==='lagu'){DM.lg=+a;DM.lgS=performance.now()+12000}
+ else if(c==='ikut'){DM.ik=+a}
  else if(c==='msg'){terima({t:'msg',m:a});dLog('SYS','Pesan: '+a.slice(0,34))}
  else if(c==='mode'){DM.m=+a;DM.mn=0;DM.lk=0;dLog('SYS','Mode '+MODES[DM.m])}
  else if(c==='man'){DM.mn=1;DM.man=+a}

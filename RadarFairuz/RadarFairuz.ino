@@ -32,7 +32,7 @@
 #include "tipe.h"
 #include "halaman.h"
 
-#define VERSI "3.2"
+#define VERSI "3.3"
 
 // ================== PIN (rangkaian terpasang, jangan diubah) ==================
 const int PIN_TRIG   = 13;
@@ -71,8 +71,11 @@ struct Cfg {
   int bj;                                // jenis buzzer: 0 aktif, 1 pasif (bisa nada & melodi)
   // ---- baru di v2.9 ----
   int rs, rp;                            // rekam peta: sampel per sudut, jumlah putaran (1-2)
+  // ---- baru di v3.3 ----
+  int tb, sj, hr, pm;                    // fitur: hitung mundur Tahun Baru, sapaan sesuai jam, mode horor, mode pameran
 };
-const int CFG_VER = 8;
+const int CFG_VER = 9;
+const size_t CFG_V8_LEN = offsetof(Cfg, tb);   // ukuran pengaturan versi 2.9-3.2
 const size_t CFG_V7_LEN = offsetof(Cfg, rs);   // ukuran pengaturan versi 2.4-2.8
 const size_t CFG_V6_LEN = offsetof(Cfg, bj);   // ukuran pengaturan versi 2.3
 const size_t CFG_V5_LEN = offsetof(Cfg, om);   // ukuran pengaturan versi 2.0-2.2
@@ -101,6 +104,7 @@ Opt opts[] = {
   {"zi",&cfg.zi,0,1}, {"ziA",&cfg.ziA,90,180}, {"ziB",&cfg.ziB,90,180},
   {"jo",&cfg.jo,0,1}, {"j1",&cfg.j1,0,1439}, {"j2",&cfg.j2,0,1439}, {"sy",&cfg.sy,0,1},
   {"om",&cfg.om,0,1}, {"ob",&cfg.ob,5,100}, {"ot",&cfg.ot,5,600}, {"ok",&cfg.ok,0,1}, {"bj",&cfg.bj,0,1}, {"rs",&cfg.rs,3,15}, {"rp",&cfg.rp,1,2},
+  {"tb",&cfg.tb,0,1}, {"sj",&cfg.sj,0,1}, {"hr",&cfg.hr,0,1}, {"pm",&cfg.pm,0,1},
 };
 const int N_OPT = sizeof(opts) / sizeof(opts[0]);
 
@@ -109,7 +113,7 @@ void bawaanV2() {
   cfg.zi = 0; cfg.ziA = 150; cfg.ziB = 180;
   cfg.jo = 0; cfg.j1 = 22 * 60; cfg.j2 = 5 * 60 + 30; cfg.sy = 0;
 }
-void bawaanV23() { cfg.om = 1; cfg.ob = 70; cfg.ot = 30; cfg.ok = 1; cfg.bj = 0; cfg.rs = 9; cfg.rp = 2; }
+void bawaanV23() { cfg.om = 1; cfg.ob = 70; cfg.ot = 30; cfg.ok = 1; cfg.bj = 0; cfg.rs = 9; cfg.rp = 2; cfg.tb = 1; cfg.sj = 1; cfg.hr = 0; cfg.pm = 0; }
 
 void bawaanCfg() {
   cfg.ver = CFG_VER;
@@ -175,6 +179,10 @@ volatile int eksNow = 5, eksFlag = 0;   // ekspresi mata saat ini (dikirim ke we
 int paksaEks = -1;                 // ekspresi pilihan dari web ("coba ekspresi")
 unsigned long paksaSampai = 0;
 void tampilPesan(const String& s);   // di oled.h: pesan berjalan di layar mata
+// fitur tambahan (isinya di fitur.h)
+extern bool ikutAktif; extern int laguMain; extern unsigned long retasMulai; extern volatile int fiturLayar;
+int laguFrek(unsigned long now); void mainLagu(int i); void urusTangan(unsigned long now); void setIkut(bool on);
+int laguFrekTerakhir = 0;
 
 // ================== BUZZER PASIF: NADA & MELODI ==================
 // {frekuensi awal, frekuensi akhir, lama ms}; frekuensi 0 = jeda; ms 0 = selesai
@@ -188,6 +196,8 @@ const Nada MEL_KANTUK[] = {{1300,420,650},{0,0,120},{520,300,450},{0,0,0}};     
 const Nada MEL_MARAH[]  = {{190,170,220},{0,0,40},{1400,3000,150},{3000,1400,150},{1400,3000,150},{3000,1400,150},
                            {1400,3000,150},{3000,1400,150},{1400,3000,150},{3000,1400,150},{0,0,0}};          // grrr + sirene
 const Nada MEL_PESAN[]  = {{2093,2093,70},{0,0,30},{2637,2637,70},{0,0,30},{3136,3520,140},{0,0,0}};      // pesan masuk
+const Nada MEL_HOROR[]  = {{220,180,420},{0,0,90},{233,196,520},{0,0,80},{150,110,800},{0,0,0}};      // suara horor
+const Nada MEL_RETAS[]  = {{3200,3200,40},{0,0,25},{1800,1800,40},{0,0,25},{2600,2600,40},{0,0,25},{900,4000,250},{0,0,60},{4000,400,500},{0,0,0}};
 const Nada MEL_KUNCI[]  = {{3000,3000,45},{0,0,30},{2200,2200,45},{0,0,30},{3000,3000,45},{0,0,30},{2200,2200,45},{0,0,30},
                            {3000,3000,45},{0,0,30},{2200,2200,45},{0,0,30},{3000,3000,45},{0,0,30},{2200,2200,45},{0,0,0}};
 const Nada* melodi = nullptr;
@@ -317,7 +327,11 @@ void muat() {
   } else if (n == CFG_V7_LEN) {          // pengaturan dari versi 2.4-2.8
     Cfg t;
     prefs.getBytes("cfg", &t, CFG_V7_LEN);
-    if (t.ver == 7) { memcpy(&cfg, &t, CFG_V7_LEN); cfg.ver = CFG_VER; cfg.rs = 9; cfg.rp = 2; }
+    if (t.ver == 7) { memcpy(&cfg, &t, CFG_V7_LEN); cfg.ver = CFG_VER; cfg.rs = 9; cfg.rp = 2; cfg.tb = 1; cfg.sj = 1; cfg.hr = 0; cfg.pm = 0; }
+  } else if (n == CFG_V8_LEN) {          // pengaturan dari versi 2.9-3.2
+    Cfg t;
+    prefs.getBytes("cfg", &t, CFG_V8_LEN);
+    if (t.ver == 8) { memcpy(&cfg, &t, CFG_V8_LEN); cfg.ver = CFG_VER; cfg.tb = 1; cfg.sj = 1; cfg.hr = 0; cfg.pm = 0; }
   }
   sSsid = prefs.getString("ssid", sSsid);
   sPass = prefs.getString("pass", sPass);
@@ -630,6 +644,7 @@ void perintah(const String& s) {
   String cmd = c < 0 ? s : s.substring(0, c);
   String arg = c < 0 ? "" : s.substring(c + 1);
 
+  if ((cmd == "mode" || cmd == "man") && ikutAktif) setIkut(false);
   if (cmd == "mode") setMode(arg.toInt());
   else if (cmd == "time") {               // jam dari HP: detik waktu lokal
     long t = arg.toInt();
@@ -651,6 +666,9 @@ void perintah(const String& s) {
     tambahLog("SYS", "Pesan: " + m.substring(0, 34));
   }
   else if (cmd == "vstop") { videoT = 0; }   // video dihentikan dari HP
+  else if (cmd == "retas") { retasMulai = millis(); mainkan(MEL_RETAS); tambahLog("SYS", "Layar diretas! (iseng)"); }
+  else if (cmd == "lagu") { int i = arg.toInt(); mainLagu(i); melodi = nullptr; if (i >= 0) tambahLog("SYS", String("Memutar lagu ") + (i + 1)); }
+  else if (cmd == "ikut") setIkut(arg.toInt() != 0);
   else if (cmd == "sapa") { senangSampai = millis() + 2500; paksaSampai = 0; mainkan(MEL_SENANG); }
   else if (cmd == "eks") {
     paksaEks = constrain(arg.toInt(), 0, 8); paksaSampai = millis() + 5000;
@@ -840,6 +858,7 @@ void bacaDHT(unsigned long now) {
 // ================== LOGIKA GERAK ==================
 void gerak(unsigned long now) {
   if (now < tAksi) return;
+  if (ikutAktif && st != S_REKAM) { urusTangan(now); return; }   // fitur: mengikuti tangan
   switch (st) {
     case S_REKAM: {
       // fase 0: servo baru bergerak -> tunggu benar-benar diam
@@ -984,7 +1003,14 @@ void keluaran(unsigned long now) {
       b = (now % per) < 35;
     }
   }
-  if (cfg.bj) bunyiPasif(now, b, dj);
+  int lf = laguFrek(now); laguFrekTerakhir = lf;
+  if (lf >= 0 && bolehBunyi() && now >= alarmSampai) {          // lagu 8-bit sedang diputar
+    if (cfg.bj) nada(lf); else { lepasNada(); bool on = lf > 0; digitalWrite(PIN_BUZZER, cfg.al ? !on : on); }
+    if (cfg.la) {                                               // LED menari mengikuti nada
+      digitalWrite(PIN_HIJAU, lf > 0 && lf < 700); digitalWrite(PIN_KUNING, lf >= 700 && lf < 1000); digitalWrite(PIN_MERAH, lf >= 1000);
+    }
+  }
+  else if (cfg.bj) bunyiPasif(now, b, dj);
   else { lepasNada(); digitalWrite(PIN_BUZZER, cfg.al ? !b : b); }
 
   bool lz = laserPaksa || cfg.lz == 2 || (cfg.lz == 1 && aktifT);
@@ -1030,13 +1056,13 @@ void kirimStatus(unsigned long now) {
   if (ws.connectedClients() == 0) return;
   bool aktifT = (st == S_LACAK || st == S_KUNCI);
   int du = st == S_LACAK ? (now - lacakMulai) / 1000 : st == S_KUNCI ? (now - kunciMulai) / 1000 : 0;
-  char b[400];
+  char b[440];
   snprintf(b, sizeof(b),
     "{\"t\":\"s\",\"a\":%d,\"d\":%d,\"ta\":%d,\"td\":%d,\"m\":%d,\"mn\":%d,\"st\":\"%s\",\"lk\":%d,"
-    "\"n\":%d,\"du\":%d,\"p\":%d,\"tc\":%d,\"hm\":%d,\"mu\":%d,\"lz\":%d,\"bg\":%d,\"dr\":%d,\"jd\":%d,\"ex\":%d,\"eg\":%d,\"rk\":%d}",
+    "\"n\":%d,\"du\":%d,\"p\":%d,\"tc\":%d,\"hm\":%d,\"mu\":%d,\"lz\":%d,\"bg\":%d,\"dr\":%d,\"jd\":%d,\"ex\":%d,\"eg\":%d,\"rk\":%d,\"ik\":%d,\"lg\":%d,\"fx\":%d}",
     (int)lround(ang), jarak, (int)lround(tAng), tJarak, (int)mode, manual, teksStatus(), aktifT,
     jumlah, du, pirStat, isnan(suhu) ? -999 : (int)lround(suhu * 10), isnan(lembap) ? -1 : (int)lround(lembap),
-    bisu, laserNyala, bgSiap, pintuBuka, dalamJadwal, (int)eksNow, (int)eksFlag, rekPersen);
+    bisu, laserNyala, bgSiap, pintuBuka, dalamJadwal, (int)eksNow, (int)eksFlag, rekPersen, ikutAktif, laguMain, (int)fiturLayar);
   ws.broadcastTXT(b);
 }
 

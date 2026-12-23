@@ -1,4 +1,4 @@
-# Radar Fairuz v3.2 — Panduan Upload
+# Radar Fairuz v3.3 — Panduan Upload
 
 Rangkaian dan pin lama **tidak berubah sama sekali**. v2.3 menambah layar OLED mata (model Kotak Cowok), layar status, dan tampilan web liquid glass baru.
 
@@ -17,17 +17,33 @@ Rangkaian dan pin lama **tidak berubah sama sekali**. v2.3 menambah layar OLED m
   - `RadarFairuz.ino` → kode utama
   - `tipe.h` → tipe data (jangan dihapus)
   - `oled.h` → tampilan layar mata & status (jangan dihapus)
+  - `fitur.h` → 7 fitur tambahan, `lagu.h` → nada lagu 8-bit (jangan dihapus)
   - `halaman.h` → tampilan web liquid glass (sudah jadi, jangan diedit)
 - `web/radar.html` → sumber tampilan web (cadangan, tidak perlu di-upload)
-- `Pratinjau Radar Fairuz v3.2.html` → coba tampilannya di HP tanpa alat (mode demo)
+- `Pratinjau Radar Fairuz v3.3.html` → coba tampilannya di HP tanpa alat (mode demo)
 
 ## Cara upload
-1. Buka `RadarFairuz/RadarFairuz.ino` di Arduino IDE. Keempat file harus ada di folder yang sama.
+1. Buka `RadarFairuz/RadarFairuz.ino` di Arduino IDE. Keenam file harus ada di folder yang sama.
 2. Library: **ESP32Servo**, **WebSockets** (Markus Sattler), **IRremote**, ditambah **Adafruit SSD1306**
    (saat instal, pilih *Install All* supaya **Adafruit GFX** ikut terpasang).
 3. Board: **NodeMCU-32S** (atau ESP32 Dev Module), Upload Speed **115200** kalau sering gagal.
 4. Tekan Upload. Kalau macet di "Connecting...", tahan tombol BOOT sebentar.
 5. Sambungkan HP ke WiFi **RADAR-FAIRUZ** (sandi `fairuz123`), buka **radar.fairuz**.
+
+## Yang baru di v3.3 (tab FITUR)
+Tab baru **FITUR** di bawah layar web:
+- **🎬 Video ke layar** dan **💻 Layar diretas** (hujan kode → SYSTEM HACKED → pulih, 6 detik).
+- **🎆 Hitung mundur Tahun Baru**: sesekali tampil hitung mundur; 60 detik terakhir penuh, 10 detik terakhir
+  angka besar + bip; jam 00:00 kembang api + lagu Auld Lang Syne (butuh jam dari HP, otomatis saat HP tersambung).
+- **👋 Sapaan sesuai jam**: saat PIR melihat orang/pintu dibuka → "Pagi, Fairuz!", "Siang", "Sore! Udah makan?",
+  "Udah malem, tidur!" (sekali tiap waktu).
+- **👻 Mode horor**: mata kosong + glitch; ada gerakan → "di belakangmu…" + seringai berkedip + suara seram.
+- **🏆 Mode pameran**: 8 slide fitur bergantian dengan mata.
+- **✋ Mengikuti tanganmu**: kepala mengintip kiri-kanan & bergeser ke arah tangan (jarak < 80 cm);
+  tangan < 12 cm → "dapat!". Mati otomatis saat mode lain dipilih.
+- **🎵 Lagu 8-bit**: Twinkle Twinkle, Happy Birthday, Ode to Joy, Jingle Bells (domain publik) & Mars Robot.
+  LED menari ikut nada. Buzzer PASIF = nada, AKTIF = irama saja.
+- Mata kembaran di web menulis nama fitur yang sedang tampil.
 
 ## Perbaikan v3.2 (mencari penyebab servo diam)
 - Setiap kali alat menyala, tab RIWAYAT mencatat **alasannya**: "baru dicolok", "restart dari HP",
