@@ -31,7 +31,7 @@
 #include "tipe.h"
 #include "halaman.h"
 
-#define VERSI "2.9"
+#define VERSI "3.0"
 
 // ================== PIN (rangkaian terpasang, jangan diubah) ==================
 const int PIN_TRIG   = 13;
@@ -167,6 +167,9 @@ unsigned long pirLogT = 0;
 volatile bool hpPutus = false;   // ada HP yang keluar dari WiFi
 unsigned long simpanPada = 0;      // simpan otomatis beberapa detik setelah pengaturan diubah
 unsigned long senangSampai = 0;    // mata OLED tersenyum saat HP tersambung
+uint8_t videoBuf[1024];            // satu bingkai video 128x64 (format halaman SSD1306) dari HP
+volatile unsigned long videoT = 0; // kapan bingkai terakhir datang
+volatile bool videoBaru = false;
 volatile int eksNow = 5, eksFlag = 0;   // ekspresi mata saat ini (dikirim ke web)
 int paksaEks = -1;                 // ekspresi pilihan dari web ("coba ekspresi")
 unsigned long paksaSampai = 0;
@@ -645,6 +648,7 @@ void perintah(const String& s) {
     String j = String("{\"t\":\"msg\",\"m\":\"") + esc(m) + "\"}"; ws.broadcastTXT(j);
     tambahLog("SYS", "Pesan: " + m.substring(0, 34));
   }
+  else if (cmd == "vstop") { videoT = 0; }   // video dihentikan dari HP
   else if (cmd == "sapa") { senangSampai = millis() + 2500; paksaSampai = 0; mainkan(MEL_SENANG); }
   else if (cmd == "eks") {
     paksaEks = constrain(arg.toInt(), 0, 8); paksaSampai = millis() + 5000;
@@ -692,6 +696,10 @@ void wsEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t len) {
       String j = logJson(logs[(logHead - logN + i + 30) % 30]);
       ws.sendTXT(num, j);
     }
+    return;
+  }
+  if (type == WStype_BIN) {               // bingkai video dari HP: 1024 byte
+    if (len == 1024) { memcpy(videoBuf, payload, 1024); videoT = millis(); videoBaru = true; }
     return;
   }
   if (type != WStype_TEXT) return;

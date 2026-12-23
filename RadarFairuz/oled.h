@@ -141,6 +141,12 @@ Eks pilihEkspresi(unsigned long now, bool& getar, bool& kunci) {
 }
 
 void gambarMata(unsigned long now) {
+  // VIDEO dari HP: tampilkan bingkai apa adanya (kecuali ada penyusup)
+  if (now - videoT < 1500 && !(now < alarmSampai || st == S_KUNCI)) {
+    if (videoBaru) { videoBaru = false; memcpy(oMata.getBuffer(), videoBuf, 1024); oMata.invertDisplay(false); oMata.display(); }
+    eksFlag = 4; tLalu = now;
+    return;
+  }
   float dt = tLalu ? batas((now - tLalu) / 1000.0f, 0.005f, 0.08f) : 0.033f; tLalu = now;
   bool getar, kunci;
   Eks baru = pilihEkspresi(now, getar, kunci);

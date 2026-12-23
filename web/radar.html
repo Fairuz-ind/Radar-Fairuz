@@ -135,6 +135,23 @@ input[type=time]{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,
 .msg .ch{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}.msg .ch span{font-size:12px;padding:6px 10px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);cursor:pointer}
 .msg .ch span:active{background:rgba(143,230,255,.2)}
 
+.eye .eb{display:flex;gap:6px}.eye .eb .sapa{flex:1;padding:9px 0}
+.vsheet{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center;opacity:0;pointer-events:none;transition:opacity .25s}
+.vsheet.buka{opacity:1;pointer-events:auto}
+.vbox{width:min(520px,100%);max-height:92vh;overflow:auto;border-radius:24px 24px 0 0;padding:14px 16px 28px;transform:translateY(30px);transition:transform .25s;background:linear-gradient(170deg,rgba(30,40,70,.92),rgba(12,16,30,.96))}
+.vsheet.buka .vbox{transform:none}
+.vhd{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.vhd b{font-size:18px}
+.vpick{display:block;padding:12px 14px;border-radius:16px;cursor:pointer;text-align:center}.vpick span{display:block;font-weight:700}.vpick small{opacity:.6;font-size:12px}
+.vscr{margin:12px auto 6px;width:100%;max-width:384px;border-radius:12px;overflow:hidden;background:#020305;box-shadow:0 0 22px rgba(120,200,255,.25)}
+.vscr canvas{display:block;width:100%;aspect-ratio:2/1}
+.vinfo{text-align:center;font-size:12px;opacity:.65;margin-bottom:8px}
+.vrow{display:flex;gap:8px}.vb{flex:1;padding:12px 0;border-radius:14px;font-size:12px;letter-spacing:1.5px}.vb.on{box-shadow:inset 0 0 0 1px rgba(143,230,255,.7)}
+.vlab{font-size:12px;opacity:.6;margin:12px 0 5px}
+.vseg{display:flex;gap:6px}.vseg button{flex:1;padding:9px 0;border-radius:12px;border:0;background:rgba(255,255,255,.07);color:#fff;font-size:11px;letter-spacing:1px;cursor:pointer}
+.vseg button.on{background:rgba(143,230,255,.2);box-shadow:inset 0 0 0 1px rgba(143,230,255,.7);color:#c9f8ff}
+.vbox input[type=range]{width:100%}
+.vck{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:14px}.vck input{width:20px;height:20px;accent-color:#7ff0ff}
+
 .chips{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
 .chip{font-size:10px;letter-spacing:1.2px;padding:6px 11px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);color:rgba(220,230,250,.75)}
 .chip.al{background:rgba(255,95,122,.15);border-color:rgba(255,95,122,.5);color:#ffb3c1}
@@ -173,7 +190,7 @@ details .in .row,details .in .sl{background:rgba(255,255,255,.03);border:1px sol
  <!-- ================= RADAR ================= -->
  <section class="page on" id="p-radar">
   <div class="gl card"><canvas id="cv"></canvas></div>
-  <div class="gl eye" id="eyeCard"><div class="scr"><canvas id="eyeCv"></canvas></div><div class="tx"><small class="orb">MATA OLED · LANGSUNG</small><b id="eyeTx">--</b><button class="gl orb sapa" id="bSapa">👋 SAPA</button></div></div>
+  <div class="gl eye" id="eyeCard"><div class="scr"><canvas id="eyeCv"></canvas></div><div class="tx"><small class="orb">MATA OLED · LANGSUNG</small><b id="eyeTx">--</b><div class="eb"><button class="gl orb sapa" id="bSapa">👋 SAPA</button><button class="gl orb sapa" id="bVideo">🎬 VIDEO</button></div></div></div>
   <div class="gl msg"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:16px">Pesan ke layar</b><small class="orb" style="font-size:9px;letter-spacing:1.5px;opacity:.55">MAKS 60 HURUF</small></div>
    <div class="r"><input id="iMsg" maxlength="60" placeholder="Tulis pesan…" autocomplete="off"><button class="gl orb kirim" id="bMsg">KIRIM</button></div>
    <div class="ch" id="msgCh"><span data-m="Halo!">👋 Halo!</span><span data-m="Jangan masuk!">⛔ Jangan masuk!</span><span data-m="Lagi belajar">📚 Lagi belajar</span><span data-m="Jangan ganggu">😴 Jangan ganggu</span><span data-m="Selamat datang!">🎉 Selamat datang</span></div>
@@ -241,6 +258,25 @@ details .in .row,details .in .sl{background:rgba(255,255,255,.03);border:1px sol
  <button class="it orb"><svg viewBox="0 0 24 24"><g class="i-gear"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></g></svg>ATUR</button>
 </nav><button class="gl fab" id="fab" aria-label="Laser"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 1.5v5M12 17.5v5M1.5 12h5M17.5 12h5"/><circle class="dot" cx="12" cy="12" r="2" fill="none"/></svg></button></div>
 
+<div class="vsheet" id="vSheet"><div class="gl vbox">
+ <div class="vhd"><b>Video ke layar mata</b><button class="gl ib" id="vTutup" aria-label="Tutup">✕</button></div>
+ <label class="gl vpick"><input type="file" id="vFile" accept="video/*" hidden><span>📂 Pilih video dari HP</span><small id="vNama">MP4 disarankan · diproses langsung di HP</small></label>
+ <div class="vscr"><canvas id="vPrev"></canvas></div>
+ <div class="vinfo" id="vInfo">Belum ada video</div>
+ <div class="vrow"><button class="gl orb vb" id="vPlay">▶ PUTAR</button><button class="gl orb vb" id="vStop">■ STOP</button></div>
+ <div class="vlab">Ukuran gambar</div>
+ <div class="vseg"><button data-vo="mode" data-v="0">PENUH</button><button data-vo="mode" data-v="1" class="on">PAS</button><button data-vo="mode" data-v="2">POTONG</button></div>
+ <div class="vlab">Gaya titik</div>
+ <div class="vseg"><button data-vo="dith" data-v="0" class="on">HALUS</button><button data-vo="dith" data-v="1">KOTAK</button><button data-vo="dith" data-v="2">TAJAM</button></div>
+ <div class="vlab">Kecepatan</div>
+ <div class="vseg"><button data-vo="fps" data-v="10">10 fps</button><button data-vo="fps" data-v="15" class="on">15 fps</button><button data-vo="fps" data-v="20">20 fps</button></div>
+ <div class="vlab">Kecerahan</div><input type="range" id="vTerang" min="-40" max="40" value="0">
+ <div class="vlab">Kontras</div><input type="range" id="vKontras" min="60" max="250" value="120">
+ <label class="vck"><input type="checkbox" id="vBalik"> Balik warna</label>
+ <label class="vck"><input type="checkbox" id="vUlang" checked> Ulang terus</label>
+ <label class="vck"><input type="checkbox" id="vSuara" checked> Suara diputar di HP</label>
+ <video id="vEl" playsinline preload="auto" style="display:none"></video>
+</div></div>
 <script>
 "use strict";
 const $=id=>document.getElementById(id), D2R=Math.PI/180, R2D=180/Math.PI;
@@ -579,13 +615,13 @@ const MATA=(()=>{
  const P=(v,k,cc)=>({v,vel:0,t:v,k,c:cc,step(dt){for(let i=0;i<4;i++){const a=this.k*(this.t-this.v)-this.c*this.vel;this.vel+=a*dt/4;this.v+=this.vel*dt/4}return this.v}});
  const pOx=P(0,260,13),pOy=P(0,200,11),pSx=P(1,320,10),pSy=P(1,320,10),pGx=P(0,520,20),pGy=P(0,520,20),pKm=P(0,120,16);
  let wj=W_EKS[5].slice(),ex=5,eg=0,exT=now(),sudutN=0,kedipT=-1e9,kedipNext=now()+2500,lihatNext=0,lx=0,ly=0,last=0,fase=0,tL=0;
- let msg='',msgT=0,msgLama=0;
+ let msg='',msgT=0,msgLama=0,vBit=null,vT=0;
  const ke=(a,b,t)=>a+(b-a)*t, bt=(v,a,b)=>v<a?a:v>b?b:v;
  function poly(p,col){o.fillStyle=col;o.beginPath();o.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)o.lineTo(p[i],p[i+1]);o.closePath();o.fill()}
  function rr(x,y,w,h,r,fill=true){r=Math.max(.5,r);o.beginPath();o.moveTo(x+r,y);o.arcTo(x+w,y,x+w,y+h,r);o.arcTo(x+w,y+h,x,y+h,r);o.arcTo(x,y+h,x,y,r);o.arcTo(x,y,x+w,y,r);o.closePath();fill?o.fill():o.stroke()}
  function garis(x0,y0,x1,y1,w){o.strokeStyle='#fff';o.lineWidth=w;o.beginPath();o.moveTo(x0,y0);o.lineTo(x1,y1);o.stroke()}
  function bintang(x,y,r){poly([x,y-r,x+r/3,y-r/3,x+r,y,x+r/3,y+r/3,x,y+r,x-r/3,y+r/3,x-r,y,x-r/3,y-r/3],'#fff')}
- function set(e,g){if(g===3)g=0;if(e!==ex){const lama=ex;ex=e;exT=now();if(e===3||(lama===4&&e!==4)){pSx.v=1.35;pSy.v=1.4;pOy.v=-6}}eg=g}
+ function set(e,g){if(g===3||g===4)g=0;if(e!==ex){const lama=ex;ex=e;exT=now();if(e===3||(lama===4&&e!==4)){pSx.v=1.35;pSy.v=1.4;pOy.v=-6}}eg=g}
  function pesan(m){msg=m.slice(0,60);msgT=now();msgLama=900+(118+msg.length*12)/55*1000*3+700}
  function nk(t){const d=t-kedipT;if(d<70)return d/70;if(d<100)return 1;if(d<240)return 1-(d-100)/140;return 0}
  function draw(t){
@@ -643,8 +679,11 @@ const MATA=(()=>{
   for(let y=0;y<64;y++)for(let x=0;x<128;x++){const i=(y*128+x)*4,on=d[i+3]>110&&d[i]>110;if(on!==inv)c.fillRect(x*SK,y*SK,SK-1,SK-1)}
   c.globalAlpha=1;$('eyeCard').classList.toggle('marah',marah);
   $('eyeTx').textContent=mati?'Layar mati':psn?'Menampilkan pesan':marah?(eg===2?'MENGUNCI!':eg===1?'MEMUNCAK!':NAMA[6]):NAMA[ex]}
- function tick(t){if(page==='radar'&&t-last>33){last=t;draw(t)}}
- return{set,tick,pesan};
+ function gambarVideo(){c.fillStyle='#020305';c.fillRect(0,0,cv.width,cv.height);c.fillStyle='#aee6ff';
+  for(let y=0;y<64;y++)for(let x=0;x<128;x++)if(vBit[y*128+x])c.fillRect(x*SK,y*SK,SK-1,SK-1);$('eyeCard').classList.remove('marah');$('eyeTx').textContent='Memutar video'}
+ function video(b){vBit=b;vT=now()}
+ function tick(t){if(page==='radar'&&t-last>33){last=t;if(vBit&&t-vT<1500&&eg!==2)gambarVideo();else draw(t)}}
+ return{set,tick,pesan,video};
 })();
 $('bSapa').onclick=()=>{kirim('sapa');suara('klik');buzz(15)};
 document.querySelectorAll('#eyePick span').forEach(b=>b.onclick=()=>{let v=+b.dataset.e;kirim('eks:'+v);
@@ -654,6 +693,54 @@ function kirimPesan(t){t=(t||'').normalize('NFKD').replace(/[^\x20-\x7e]/g,'').t
 $('bMsg').onclick=()=>kirimPesan($('iMsg').value);
 $('iMsg').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();kirimPesan($('iMsg').value);$('iMsg').blur()}});
 document.querySelectorAll('#msgCh span').forEach(b=>b.onclick=()=>{$('iMsg').value=b.dataset.m;kirimPesan(b.dataset.m)});
+
+// ================= VIDEO KE OLED: pilih video di HP -> diproses di HP -> dikirim langsung ke layar mata =================
+const VID=(()=>{
+ const v=$('vEl'),pv=$('vPrev'),pc=pv.getContext('2d'),sm=document.createElement('canvas');sm.width=128;sm.height=64;
+ const sc=sm.getContext('2d',{willReadFrequently:true});pv.width=128*3;pv.height=64*3;
+ let url=null,jalan=false,tLast=0,nKirim=0,tHit=0,fpsNyata=0,raf=0;const pak=new Uint8Array(1024),bit=new Uint8Array(8192);
+ const opt={fps:15,mode:1,dith:0,terang:0,kontras:1.2,balik:false,ulang:true};
+ const BAYER=[0,32,8,40,2,34,10,42,48,16,56,24,50,18,58,26,12,44,4,36,14,46,6,38,60,28,52,20,62,30,54,22,3,35,11,43,1,33,9,41,51,19,59,27,49,17,57,25,15,47,7,39,13,45,5,37,63,31,55,23,61,29,53,21];
+ function proses(){
+  const W=128,H=64,vw=v.videoWidth||16,vh=v.videoHeight||9;sc.fillStyle='#000';sc.fillRect(0,0,W,H);
+  let dw=W,dh=H,dx=0,dy=0;const r=vw/vh,R=W/H;
+  if(opt.mode===1){if(r>R){dh=W/r;dy=(H-dh)/2}else{dw=H*r;dx=(W-dw)/2}}           // PAS: utuh, ada bingkai hitam
+  else if(opt.mode===2){if(r>R){dw=H*r;dx=(W-dw)/2}else{dh=W/r;dy=(H-dh)/2}}      // POTONG: penuh, tepi terpotong
+  sc.drawImage(v,dx,dy,dw,dh);
+  const px=sc.getImageData(0,0,W,H).data,g=new Float32Array(W*H);
+  for(let i=0;i<W*H;i++){let y=(px[i*4]*.299+px[i*4+1]*.587+px[i*4+2]*.114)/255;y=(y-.5)*opt.kontras+.5+opt.terang;g[i]=y<0?0:y>1?1:y}
+  if(opt.dith===0){for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x,o=g[i],n=o>=.5?1:0,e=o-n;bit[i]=n;   // halus (Floyd-Steinberg)
+    if(x+1<W)g[i+1]+=e*7/16;if(y+1<H){if(x>0)g[i+W-1]+=e*3/16;g[i+W]+=e*5/16;if(x+1<W)g[i+W+1]+=e/16}}}
+  else if(opt.dith===1){for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;bit[i]=g[i]*64>BAYER[(y%8)*8+x%8]+.5?1:0}}   // pola kotak
+  else for(let i=0;i<W*H;i++)bit[i]=g[i]>=.5?1:0;                                                                      // tajam
+  if(opt.balik)for(let i=0;i<W*H;i++)bit[i]^=1;
+  pak.fill(0);for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(bit[y*W+x])pak[x+(y>>3)*W]|=1<<(y&7);   // format halaman SSD1306
+  pc.fillStyle='#020305';pc.fillRect(0,0,pv.width,pv.height);pc.fillStyle='#aee6ff';
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(bit[y*W+x])pc.fillRect(x*3,y*3,2,2);
+  MATA.video(bit)}
+ function loop(t){raf=requestAnimationFrame(loop);if(!jalan)return;if(t-tLast<1000/opt.fps-2)return;tLast=t;
+  if(v.ended){if(opt.ulang){v.currentTime=0;v.play().catch(()=>{})}else{berhenti();return}}
+  proses();
+  if(!demo&&ws&&ws.readyState===1&&ws.bufferedAmount<4096){ws.send(pak);nKirim++}else if(demo)nKirim++;
+  if(t-tHit>1000){fpsNyata=nKirim;nKirim=0;tHit=t;$('vInfo').textContent=(demo?'Mode demo: hanya pratinjau · ':'Terkirim ke OLED · ')+fpsNyata+' fps · '+fmt(v.currentTime)+' / '+fmt(v.duration)}}
+ const fmt=s=>isFinite(s)?Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,'0'):'--:--';
+ function mulai(){if(!url)return;v.muted=!$('vSuara').checked;v.play().then(()=>{jalan=true;$('vPlay').textContent='❚❚ JEDA';$('vPlay').classList.add('on')}).catch(()=>{v.muted=true;v.play().then(()=>{jalan=true;$('vPlay').textContent='❚❚ JEDA'})})}
+ function berhenti(){jalan=false;v.pause();$('vPlay').textContent='▶ PUTAR';$('vPlay').classList.remove('on')}
+ $('vFile').onchange=e=>{const f=e.target.files[0];if(!f)return;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(f);v.src=url;$('vNama').textContent=f.name;
+  v.onloadeddata=()=>{proses();mulai()};v.onerror=()=>toast('!','Video tidak bisa dibuka','coba format MP4')};
+ $('vPlay').onclick=()=>jalan?berhenti():mulai();
+ $('vStop').onclick=()=>{berhenti();v.currentTime=0;if(!demo&&ws&&ws.readyState===1)kirim('vstop')};
+ $('vSuara').onchange=()=>v.muted=!$('vSuara').checked;
+ document.querySelectorAll('#vSheet [data-vo]').forEach(b=>b.onclick=()=>{const k=b.dataset.vo,val=+b.dataset.v;opt[k]=val;
+  document.querySelectorAll(`#vSheet [data-vo="${k}"]`).forEach(x=>x.classList.toggle('on',x===b));if(!jalan&&url)proses()});
+ for(const[id,k,f]of[['vTerang','terang',v=>v/100],['vKontras','kontras',v=>v/100]])$(id).oninput=e=>{opt[k]=f(+e.target.value);if(!jalan&&url)proses()};
+ $('vBalik').onchange=e=>{opt.balik=e.target.checked;if(!jalan&&url)proses()};
+ $('vUlang').onchange=e=>opt.ulang=e.target.checked;
+ $('bVideo').onclick=()=>{$('vSheet').classList.add('buka');suara('klik')};
+ $('vTutup').onclick=()=>$('vSheet').classList.remove('buka');
+ raf=requestAnimationFrame(loop);
+ return{berhenti}
+})();
 
 // ================= MODE DEMO: meniru alat (dipakai saat dibuka dari file / tanpa ESP32) =================
 let DM=null;
