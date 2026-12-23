@@ -1,4 +1,4 @@
-# Radar Fairuz v3.4 — Panduan Upload
+# Radar Fairuz v3.5 — Panduan Upload
 
 Rangkaian dan pin lama **tidak berubah sama sekali**. v2.3 menambah layar OLED mata (model Kotak Cowok), layar status, dan tampilan web liquid glass baru.
 
@@ -20,7 +20,7 @@ Rangkaian dan pin lama **tidak berubah sama sekali**. v2.3 menambah layar OLED m
   - `fitur.h` → 7 fitur tambahan, `lagu.h` → nada lagu 8-bit (jangan dihapus)
   - `halaman.h` → tampilan web liquid glass (sudah jadi, jangan diedit)
 - `web/radar.html` → sumber tampilan web (cadangan, tidak perlu di-upload)
-- `Pratinjau Radar Fairuz v3.4.html` → coba tampilannya di HP tanpa alat (mode demo)
+- `Pratinjau Radar Fairuz v3.5.html` → coba tampilannya di HP tanpa alat (mode demo)
 
 ## Cara upload
 1. Buka `RadarFairuz/RadarFairuz.ino` di Arduino IDE. Keenam file harus ada di folder yang sama.
@@ -29,6 +29,14 @@ Rangkaian dan pin lama **tidak berubah sama sekali**. v2.3 menambah layar OLED m
 3. Board: **NodeMCU-32S** (atau ESP32 Dev Module), Upload Speed **115200** kalau sering gagal.
 4. Tekan Upload. Kalau macet di "Connecting...", tahan tombol BOOT sebentar.
 5. Sambungkan HP ke WiFi **RADAR-FAIRUZ** (sandi `fairuz123`), buka **radar.fairuz**.
+
+## Yang baru di v3.5 (musik sendiri)
+- Studio lagu → **🎧 Pilih musik dari HP** (MP3/M4A/WAV) → pilih **mulai dari detik** & **panjang** (10–45 dtk)
+  → **AMBIL NADA DARI MUSIK**. HP "mendengarkan" musiknya dan mengambil **nada utamanya** jadi versi 8-bit.
+- Coba **DENGAR DI HP**, rapikan kalau perlu (HAPUS / tambah nada), lalu **KIRIM KE ALAT**.
+- Paling bagus untuk musik yang melodinya jelas (piano, suling, instrumental, lagu anak, musik game).
+  Lagu dengan banyak alat musik & vokal ramai hasilnya bisa kurang mirip.
+- Musik diproses di HP saja, tidak diunggah ke internet. Memori alat menampung ±400 nada.
 
 ## Yang baru di v3.4 (musik)
 - **15 lagu 8-bit**: Twinkle Twinkle, Happy Birthday, Ode to Joy, Jingle Bells, Fur Elise, Mary Had a Little Lamb,

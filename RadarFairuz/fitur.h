@@ -39,7 +39,7 @@ long detikKeTahunBaru(int& tahun) {
 
 // ---------- lagu ----------
 // lagu buatan sendiri dari web (nomor 100), tersimpan di memori alat
-Nada laguBuat[262]; int laguBuatN = 0; char judulBuat[24] = ""; unsigned long laguBuatLama = 0;
+Nada laguBuat[402]; int laguBuatN = 0; char judulBuat[24] = ""; unsigned long laguBuatLama = 0;
 const Nada* ambilLagu(int i) { return i == 100 ? laguBuat : LAGU[i]; }
 const char* judulLagu(int i) { return i == 100 ? judulBuat : JUDUL_LAGU[i]; }
 unsigned long lamaLagu(int i) { return i == 100 ? laguBuatLama : LAMA_LAGU[i]; }
@@ -56,7 +56,7 @@ void terimaLaguku(const String& a) {
   String j = a.substring(0, p); j.trim(); if (!j.length()) j = "Lagu buatanku";
   strlcpy(judulBuat, j.c_str(), sizeof(judulBuat));
   int n = 0; unsigned long lama = 0; int i = p + 1;
-  while (i < (int)a.length() && n < 261) {
+  while (i < (int)a.length() && n < 401) {
     int k = a.indexOf(',', i), e = a.indexOf(';', i); if (k < 0) break; if (e < 0) e = a.length();
     int fr = a.substring(i, k).toInt(), ms = a.substring(k + 1, e).toInt();
     if (ms > 0) { laguBuat[n++] = {(uint16_t)fr, (uint16_t)fr, (uint16_t)constrain(ms, 1, 4000)}; lama += ms; }
