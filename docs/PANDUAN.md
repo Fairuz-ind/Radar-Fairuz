@@ -1,6 +1,6 @@
-# Radar Fairuz v2.1 — Panduan Upload
+# Radar Fairuz v2.2 — Panduan Upload
 
-Rangkaian dan pin lama **tidak berubah sama sekali**. v2.1 hanya menambah 2 layar OLED.
+Rangkaian dan pin lama **tidak berubah sama sekali**. v2.2 menambah layar OLED mata (model Kotak Cowok) dan layar status.
 
 ## Sambungan OLED (baru)
 | OLED | Letak | SDA | SCL | VCC | GND |
@@ -29,12 +29,22 @@ Rangkaian dan pin lama **tidak berubah sama sekali**. v2.1 hanya menambah 2 laya
 4. Tekan Upload. Kalau macet di "Connecting...", tahan tombol BOOT sebentar.
 5. Sambungkan HP ke WiFi **RADAR-FAIRUZ** (sandi `fairuz123`), buka **radar.fairuz**.
 
-## Yang baru di v2.1 (layar OLED)
-- **Mata** di kepala: berkedip sendiri, melirik ke arah target, ikut arah sapuan, setengah tertutup
-  saat JAGA, marah saat ada penyusup, kaget saat pintu dibuka, senang saat baru menyala.
-- **Status** di badan: radar mini dan info (suhu, lembap, PIR, deteksi, pintu) bergantian tiap 5 detik,
-  peringatan PENYUSUP berkedip, dan gambar pintu saat pintu dibuka.
-- Layar digambar di inti ESP32 yang lain, jadi gerakan radar tidak melambat.
+## Yang baru di v2.2 (mata OLED model Kotak Cowok)
+| Keadaan radar | Ekspresi mata |
+|---|---|
+| Baru menyala / HP tersambung | Senang: mengedip + nyengir |
+| SAPU, MANUAL | Santai, ikut arah sapuan, sesekali melirik & berkedip |
+| LACAK (mode Lacak) | Melirik ke arah target |
+| Mencari target | Curiga (satu alis naik, "?") |
+| Pintu dibuka | Kaget ("!", mulut "o") |
+| JAGA diam lebih dari 30 detik | Mengantuk ("zZ") |
+| Penyusup (JAGA melacak) | SANGAR: alis menukik, mata menyipit, menatap penyusup |
+| Alarm berbunyi | Memuncak: wajah bergetar |
+| Target terkunci | Mengunci: layar berkedip terbalik |
+
+Perubahan antar ekspresi bergerak halus (sekitar 0,3–0,4 detik).
+Layar status (kalau dipasang): radar mini & info bergantian tiap 5 detik, peringatan penyusup & pintu.
+Layar digambar di inti ESP32 yang lain, jadi gerakan radar tidak melambat.
 
 ## Yang baru di v2.0
 - Tampilan liquid glass gelap: navbar & pilihan mode berupa lensa cair, riak sentuhan, ikon beranimasi.

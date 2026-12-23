@@ -31,7 +31,7 @@
 #include "tipe.h"
 #include "halaman.h"
 
-#define VERSI "2.1"
+#define VERSI "2.2"
 
 // ================== PIN (rangkaian terpasang, jangan diubah) ==================
 const int PIN_TRIG   = 13;
@@ -150,6 +150,7 @@ unsigned long pirLogT = 0;
 
 volatile bool hpPutus = false;   // ada HP yang keluar dari WiFi
 unsigned long simpanPada = 0;      // simpan otomatis beberapa detik setelah pengaturan diubah
+unsigned long senangSampai = 0;    // mata OLED tersenyum saat HP tersambung
 
 // jam: diambil dari HP setiap kali tersambung (ESP32 tidak punya jam sendiri)
 long jamDasar = -1;                // detik lokal saat millis() = 0
@@ -541,6 +542,7 @@ void perintah(const String& s) {
 
 void wsEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t len) {
   if (type == WStype_CONNECTED) {
+    senangSampai = millis() + 2500;
     String c = jsonCfg();
     ws.sendTXT(num, c);
     { String p = jsonPeta(); ws.sendTXT(num, p); }

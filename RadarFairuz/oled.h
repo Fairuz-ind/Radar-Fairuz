@@ -17,6 +17,7 @@ Adafruit_SSD1306 oMata(128, 64, &Wire, -1, 400000, 400000);
 Adafruit_SSD1306 oStat(128, 64, &Wire1, -1, 400000, 400000);
 bool adaMata = false, adaStat = false;
 unsigned long nyalaPada = 0;
+extern unsigned long senangSampai;   // diisi saat HP tersambung
 
 // mencari alamat OLED (0x3C atau 0x3D) di satu jalur I2C
 uint8_t cariOled(TwoWire& w) {
@@ -24,77 +25,177 @@ uint8_t cariOled(TwoWire& w) {
   return 0;
 }
 
-// ---------------- MATA ----------------
-struct Ekspresi { float dx, dy, w, h, kelopak, marah, senang; };
-Ekspresi skr = {0, 0, 36, 40, 0, 0, 0};
+// ---------------- MATA (model Kotak Cowok) ----------------
+// Ekspresi: santai, melirik, curiga, kaget, mengantuk, senang, marah.
+// Bentuk mata berubah halus antar ekspresi; simbol & mulut ikut ekspresi.
+enum Eks { E_SANTAI, E_MELIRIK, E_CURIGA, E_KAGET, E_KANTUK, E_SENANG, E_MARAH };
+struct Wajah { float dx, w, h, cy, a, lidL, lidR, boL, biL, boR, biR; };
+const Wajah W_EKS[] = {
+  // dx   w   h   cy   a  lidL lidR boL biL boR biR
+  {  0, 32, 32, 34,  0,  0,  0, 10, 10, 10, 10},   // santai
+  {-11, 28, 32, 34,  0,  0,  0, 10, 11, 10, 11},   // melirik
+  {  5, 32, 32, 34,  0, 16,  0, 24, 26, 10,  4},   // curiga
+  {  0, 34, 38, 36,  0,  0,  0,  4,  2,  4,  2},   // kaget
+  {  0, 32, 22, 38,  0, 10, 10, 22, 24, 22, 24},   // mengantuk
+  {  0, 32, 32, 34,  0,  0,  0,  6,  8,  9, 11},   // senang
+  {  0, 36, 26, 37,  1,  0,  0, 10, 10, 10, 10},   // marah
+};
+Wajah wj = W_EKS[E_SENANG];
+Eks eks = E_SENANG;
+unsigned long eksMulai = 0, kedipMulai = 0, kedipBerikut = 2500, lirikBerikut = 0, diamMulai = 0;
+float lirikX = 0, sudutN = 0;
+int getarFase = 0;
+
 float dekati(float a, float b, float k) { return a + (b - a) * k; }
+float ke(float a, float b, float t) { return a + (b - a) * t; }
 
-unsigned long kedipMulai = 0, kedipBerikut = 2500, lirikBerikut = 0;
-float lirikX = 0, lirikY = 0;
-
-Ekspresi targetEkspresi(unsigned long now) {
-  Ekspresi e = {0, 0, 36, 40, 0, 0, 0};
-  bool aktifT = (st == S_LACAK || st == S_KUNCI);
-  float rel = constrain((tAng - ang) * 1.6f, -18.0f, 18.0f);   // arah target dari kepala
-
-  if (now - nyalaPada < 2500) { e.senang = 1; return e; }        // senang baru menyala
-  if (now < alarmSampai || st == S_KUNCI || (st == S_LACAK && mode == M_JAGA)) {
-    e.marah = 18; e.w = 38; e.dx = aktifT ? rel : 0; return e;   // PENYUSUP: marah
+// segi empat bebas (dipecah jadi 2 segitiga)
+void quad(Adafruit_SSD1306& o, float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, uint16_t c) {
+  o.fillTriangle(x0, y0, x1, y1, x2, y2, c);
+  o.fillTriangle(x0, y0, x2, y2, x3, y3, c);
+}
+void garisTebal(Adafruit_SSD1306& o, int x0, int y0, int x1, int y1, int t) {
+  for (int i = 0; i < t; i++) o.drawLine(x0, y0 + i, x1, y1 + i, SSD1306_WHITE);
+}
+void busur(Adafruit_SSD1306& o, float cx, float cy, float r, int a0, int a1, int tebal) {   // sudut layar (y ke bawah)
+  for (int a = a0; a <= a1; a += 4) {
+    float rd = radians(a);
+    o.fillCircle(cx + r * cosf(rd), cy + r * sinf(rd), tebal / 2, SSD1306_WHITE);
   }
-  if (pintuBuka && now - pintuT < 3000) { e.w = 40; e.h = 48; return e; }   // kaget: pintu
-  switch (st) {
-    case S_LACAK:  e.dx = rel; e.w = 32; break;                  // melirik ke target
-    case S_SAPU:
-    case S_REKAM:  e.dx = arah * 12; e.dy = -2; e.w = 34; break; // ikut arah sapuan
-    case S_CARI:   e.dx = sinf(now / 450.0f) * 14; e.w = 34; break;
-    case S_DIAM:   e.kelopak = 18; e.dx = lirikX * 0.5f; break;  // waspada, setengah tertutup
-    case S_MANUAL: e.dx = constrain((manAng - ang) * 1.6f, -18.0f, 18.0f) + lirikX; e.dy = lirikY; break;
+}
+void sudutBidik(Adafruit_SSD1306& o, int n) {
+  if (n < 1) return;
+  const int P[4][4] = {{2, 2, 1, 1}, {125, 2, -1, 1}, {2, 61, 1, -1}, {125, 61, -1, -1}};
+  for (auto& p : P) {
+    o.drawFastHLine(min(p[0], p[0] + n * p[2]), p[1], n + 1, SSD1306_WHITE);
+    o.drawFastVLine(p[0], min(p[1], p[1] + (n - 2) * p[3]), max(1, n - 2) + 1, SSD1306_WHITE);
   }
-  if (st != S_CARI && st != S_LACAK && st != S_MANUAL) { e.dx += lirikX * 0.4f; e.dy += lirikY; }
-  return e;
+}
+void uratMarah(Adafruit_SSD1306& o, int x, int y) {
+  for (int dx = -1; dx <= 1; dx += 2) for (int dy = -1; dy <= 1; dy += 2) {
+    int cx = x + dx * 4, cy = y + dy * 4;
+    for (int t = 0; t < 2; t++) { o.drawLine(cx, cy + t, cx + dx * 4, cy + t, SSD1306_WHITE); o.drawLine(cx + t, cy, cx + t, cy + dy * 4, SSD1306_WHITE); }
+  }
+}
+void tandaGetar(Adafruit_SSD1306& o) {
+  for (int y : {22, 34}) {
+    o.drawLine(4, y, 7, y + 3, SSD1306_WHITE); o.drawLine(7, y + 3, 4, y + 6, SSD1306_WHITE);
+    o.drawLine(123, y, 120, y + 3, SSD1306_WHITE); o.drawLine(120, y + 3, 123, y + 6, SSD1306_WHITE);
+  }
 }
 
-void gambarSatuMata(float cx, float cy, const Ekspresi& e, float h, int sisi) {
-  int w = (int)e.w, hh = max(2, (int)h);
-  int x0 = (int)(cx - w / 2.0f), y0 = (int)(cy - hh / 2.0f), x1 = x0 + w, y1 = y0 + hh;
-  int r = min(10, min(w, hh) / 2);
-  oMata.fillRoundRect(x0, y0, w, hh, r, SSD1306_WHITE);
-  if (e.kelopak > 0.5f) oMata.fillRect(x0 - 2, y0 - 2, w + 4, (int)e.kelopak + 2, SSD1306_BLACK);
-  if (e.marah > 0.5f) {                               // alis menukik ke arah hidung
-    int m = (int)e.marah;
-    if (sisi < 0) oMata.fillTriangle(x0 - 2, y0 - 2, x1 + 2, y0 - 2, x1 + 2, y0 + m, SSD1306_BLACK);
-    else          oMata.fillTriangle(x0 - 2, y0 - 2, x1 + 2, y0 - 2, x0 - 2, y0 + m, SSD1306_BLACK);
+// memilih ekspresi dari keadaan radar
+Eks pilihEkspresi(unsigned long now, bool& getar, bool& kunci) {
+  getar = false; kunci = false;
+  if (now - nyalaPada < 2500 || now < senangSampai) return E_SENANG;
+  bool jagaLacak = (st == S_LACAK && mode == M_JAGA);
+  if (st == S_KUNCI) { kunci = true; return E_MARAH; }
+  if (now < alarmSampai) { getar = true; return E_MARAH; }
+  if (jagaLacak) return E_MARAH;
+  if (pintuBuka && now - pintuT < 3000) return E_KAGET;
+  if (st == S_CARI) return E_CURIGA;
+  if (st == S_DIAM) {
+    if (diamMulai == 0) diamMulai = now;
+    return (now - diamMulai > 30000) ? E_KANTUK : E_SANTAI;
   }
-  if (e.senang > 0.05f) {                             // mata senang: bawahnya melengkung ^^
-    int rr = w / 2 + 6;
-    oMata.fillCircle((int)cx, y1 + rr - (int)(hh * 0.45f * e.senang), rr, SSD1306_BLACK);
-  }
+  diamMulai = 0;
+  if (st == S_LACAK) return E_MELIRIK;
+  return E_SANTAI;
 }
 
 void gambarMata(unsigned long now) {
-  // lirikan kecil acak supaya terlihat hidup
-  if (now > lirikBerikut) {
-    lirikBerikut = now + 1500 + random(2500);
-    lirikX = random(-8, 9); lirikY = random(-3, 4);
-    if (random(3) == 0) { lirikX = 0; lirikY = 0; }
-  }
-  Ekspresi t = targetEkspresi(now);
-  const float k = 0.35f;
-  skr.dx = dekati(skr.dx, t.dx, k); skr.dy = dekati(skr.dy, t.dy, k);
-  skr.w = dekati(skr.w, t.w, k);    skr.h = dekati(skr.h, t.h, k);
-  skr.kelopak = dekati(skr.kelopak, t.kelopak, k);
-  skr.marah = dekati(skr.marah, t.marah, k);
-  skr.senang = dekati(skr.senang, t.senang, k);
+  bool getar, kunci;
+  Eks baru = pilihEkspresi(now, getar, kunci);
+  if (baru != eks) { eks = baru; eksMulai = now; }
+  bool marah = (eks == E_MARAH);
 
-  // kedip: tiap 2-6 detik, cepat saat marah tidak berkedip
-  float tinggi = skr.h;
-  if (now > kedipBerikut && t.marah < 1) { kedipMulai = now; kedipBerikut = now + 2000 + random(4000); if (random(5) == 0) kedipBerikut = now + 350; }
-  unsigned long dk = now - kedipMulai;
-  if (dk < 160) tinggi = skr.h * (dk < 80 ? 1 - dk / 80.0f : (dk - 80) / 80.0f) + 2;
+  // target bentuk + arah pandang
+  Wajah t = W_EKS[eks];
+  float rel = constrain((tAng - ang) * 1.2f, -10.0f, 10.0f);
+  if (now > lirikBerikut) {                       // lirikan acak biar hidup
+    lirikBerikut = now + 2000 + random(3000);
+    lirikX = random(4) == 0 ? random(-9, 10) : 0;
+  }
+  if (eks == E_SANTAI) t.dx = (st == S_SAPU || st == S_REKAM) ? arah * 5 + lirikX * 0.5f : lirikX;
+  if (eks == E_MELIRIK) t.dx = rel;
+  if (marah && st == S_LACAK) t.dx = rel * 0.7f;
+  if (eks == E_CURIGA) t.dx = 5 + sinf(now / 600.0f) * 3;
+
+  const float k = marah ? 0.32f : 0.25f;          // marah berubah sedikit lebih cepat (~0,4 dtk)
+  float* a = (float*)&wj; const float* b = (const float*)&t;
+  for (int i = 0; i < 11; i++) a[i] = dekati(a[i], b[i], k);
+  sudutN = dekati(sudutN, marah ? (getar || kunci ? 10 : 8) : 0, 0.3f);
+
+  // kedip (tidak berkedip saat marah)
+  if (now > kedipBerikut) {
+    kedipBerikut = now + 2000 + random(4000);
+    if (!marah) kedipMulai = now;
+    if (random(5) == 0) kedipBerikut = now + 350;   // kadang kedip dua kali
+  }
+  float kedip = 0; unsigned long dk = now - kedipMulai;
+  if (dk < 160) kedip = 1 - fabsf(dk - 80.0f) / 80.0f;
+  if (eks == E_KANTUK) kedip = max(kedip, 0.1f + 0.1f * sinf(now / 450.0f));
+
+  int goyang = 0;
+  if (getar) goyang = (getarFase++ % 2) ? 2 : -2;
+  bool wink = (eks == E_SENANG && now - eksMulai > 250);
+  float A = wj.a;
 
   oMata.clearDisplay();
-  gambarSatuMata(38 + skr.dx, 32 + skr.dy, skr, tinggi, -1);
-  gambarSatuMata(90 + skr.dx, 32 + skr.dy, skr, tinggi, 1);
+  for (int s = -1; s <= 1; s += 2) {
+    float cx = (s < 0 ? 36 : 92) + wj.dx + goyang;
+    float hh = max(3.0f, wj.h * (1 - kedip));
+    float y0 = wj.cy - hh / 2, y1 = wj.cy + hh / 2;
+    float lid = s < 0 ? wj.lidL : wj.lidR;
+    if (wink && s > 0) {
+      busur(oMata, cx, 38, 14, 200, 340, 5);
+    } else {
+      oMata.fillRoundRect(cx - wj.w / 2, y0, wj.w, hh, (int)min(7.0f, min(hh / 2, wj.w / 2)), SSD1306_WHITE);
+      if (lid > 0.5f) oMata.fillRect(cx - wj.w / 2 - 2, y0 - 2, wj.w + 4, lid + 2, SSD1306_BLACK);
+      if (A > 0.02f) {                                // potongan miring: mata menyipit menukik
+        float x0 = cx - wj.w / 2 - 5, x1 = cx + wj.w / 2 + 5;
+        float yt = ke(y0 - 2, 10, A), yi = ke(y0 - 2, 40, A);
+        if (s < 0) quad(oMata, x0, yt - 8, x1, yt - 8, x1, yi, x0, yt, SSD1306_BLACK);
+        else       quad(oMata, x0, yt - 8, x1, yt - 8, x1, yt, x0, yi, SSD1306_BLACK);
+        oMata.fillRect(x0, y1 - 7 * A, x1 - x0, 7 * A + 3, SSD1306_BLACK);
+      }
+      if (A < 0.3f && lid < 0.5f && kedip < 0.3f) {   // kilau
+        float x1 = cx + wj.w / 2; oMata.fillRect(x1 - 10, y0 + 4, 6, 6, SSD1306_BLACK);
+      }
+    }
+    // alis
+    float bo = s < 0 ? wj.boL : wj.boR, bi = s < 0 ? wj.biL : wj.biR;
+    float th = 5 + 2 * A, boa = ke(bo, 8, A), bia = ke(bi, 24, A);
+    float xo = cx + s * (wj.w / 2 + 3), xi = cx - s * (wj.w / 2 + 1);
+    quad(oMata, xo, boa, xi, bia, xi, bia + th, xo, boa + th, SSD1306_WHITE);
+  }
+
+  // mulut & simbol (berganti setelah bentuk mata hampir selesai berubah)
+  bool siap = now - eksMulai > 150;
+  if (siap) switch (eks) {
+    case E_SANTAI:  garisTebal(oMata, 58, 55, 68, 55, 2); garisTebal(oMata, 68, 54, 71, 52, 2); break;
+    case E_MELIRIK: garisTebal(oMata, 52, 56, 62, 55, 2); break;
+    case E_CURIGA:  garisTebal(oMata, 58, 56, 70, 54, 2);
+                    oMata.setTextSize(2); oMata.setTextColor(SSD1306_WHITE); oMata.setCursor(115, 26); oMata.print('?'); break;
+    case E_KAGET:   oMata.drawCircle(64, 57, 4, SSD1306_WHITE); oMata.drawCircle(64, 57, 3, SSD1306_WHITE);
+                    oMata.setTextSize(2); oMata.setCursor(59, 0); oMata.print('!'); break;
+    case E_KANTUK:  garisTebal(oMata, 58, 56, 70, 56, 2);
+                    oMata.setTextSize(1); oMata.setCursor(108, 6); oMata.print('z'); oMata.setCursor(116, 0); oMata.print('Z'); break;
+    case E_SENANG:
+      for (int y = 53; y <= 60; y++) {                // mulut nyengir (setengah elips)
+        float dy = (y - 53) / 7.0f; int hw = 10 * sqrtf(max(0.0f, 1 - dy * dy));
+        oMata.drawFastHLine(64 - hw, y, hw * 2 + 1, SSD1306_WHITE);
+      }
+      oMata.drawFastHLine(56, 53, 17, SSD1306_BLACK);
+      oMata.fillTriangle(118, 2, 125, 9, 118, 16, SSD1306_WHITE); oMata.fillTriangle(118, 2, 111, 9, 118, 16, SSD1306_WHITE);
+      oMata.fillRect(116, 6, 5, 7, SSD1306_BLACK); oMata.fillRect(117, 4, 3, 11, SSD1306_WHITE); oMata.fillRect(114, 8, 9, 3, SSD1306_WHITE);
+      break;
+    case E_MARAH:
+      if (A > 0.6f) { uratMarah(oMata, 64, 10); tandaGetar(oMata); }
+      break;
+  }
+  sudutBidik(oMata, (int)sudutN);
+  oMata.invertDisplay(kunci && ((now - eksMulai) / 300) % 2 == 0);   // MENGUNCI: berkedip terbalik
   oMata.display();
 }
 
