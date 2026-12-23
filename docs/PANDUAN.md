@@ -1,4 +1,4 @@
-# Radar Fairuz v2.4 — Panduan Upload
+# Radar Fairuz v2.5 — Panduan Upload
 
 Rangkaian dan pin lama **tidak berubah sama sekali**. v2.3 menambah layar OLED mata (model Kotak Cowok), layar status, dan tampilan web liquid glass baru.
 
@@ -19,7 +19,7 @@ Rangkaian dan pin lama **tidak berubah sama sekali**. v2.3 menambah layar OLED m
   - `oled.h` → tampilan layar mata & status (jangan dihapus)
   - `halaman.h` → tampilan web liquid glass (sudah jadi, jangan diedit)
 - `web/radar.html` → sumber tampilan web (cadangan, tidak perlu di-upload)
-- `Pratinjau Radar Fairuz v2.4.html` → coba tampilannya di HP tanpa alat (mode demo)
+- `Pratinjau Radar Fairuz v2.5.html` → coba tampilannya di HP tanpa alat (mode demo)
 
 ## Cara upload
 1. Buka `RadarFairuz/RadarFairuz.ino` di Arduino IDE. Keempat file harus ada di folder yang sama.
@@ -29,15 +29,17 @@ Rangkaian dan pin lama **tidak berubah sama sekali**. v2.3 menambah layar OLED m
 4. Tekan Upload. Kalau macet di "Connecting...", tahan tombol BOOT sebentar.
 5. Sambungkan HP ke WiFi **RADAR-FAIRUZ** (sandi `fairuz123`), buka **radar.fairuz**.
 
-## Yang baru di v2.4 (buzzer pasif)
+## Yang baru di v2.4–2.5 (buzzer pasif)
 - Tab ATUR → LANJUTAN → LAMPU & SUARA → **Jenis buzzer: PASIF**.
 - Sambungan buzzer pasif tetap di **GPIO 14**:
   - **Modul 3 pin** (VCC, GND, I/O): sambung seperti buzzer lama, biarkan "Buzzer aktif-LOW" **menyala**
     kalau modulnya *low level trigger*.
   - **Buzzer telanjang 2 pin**: kaki **+** ke GPIO 14 lewat resistor **100 Ω**, kaki **−** ke GND,
     lalu **matikan** "Buzzer aktif-LOW".
-- Suara baru: jingle saat menyala, "ti-ti-ding" saat HP tersambung / SAPA, "ding-dong" saat pintu dibuka,
-  sirene naik-turun saat penyusup, bip makin cepat saat objek mendekat.
+- Suara gaya robot (v2.5, nada meluncur naik-turun): "nguuung" + jingle saat menyala, "bi-bu-biip!" saat HP
+  tersambung / SAPA, "hmm… hm?" saat curiga, "fwiip!" saat kaget, bel 3 nada saat pintu dibuka, "huaaam" saat
+  mengantuk, geraman + sirene cepat saat penyusup, bip ganda saat target terkunci, bip makin cepat & makin
+  tinggi saat objek mendekat.
 - "Coba ekspresi" di web ikut membunyikan suara yang cocok.
 - Kalau bunyinya pelan atau aneh, cek dulu pilihan Jenis buzzer dan Buzzer aktif-LOW.
 

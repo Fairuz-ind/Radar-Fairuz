@@ -31,7 +31,7 @@
 #include "tipe.h"
 #include "halaman.h"
 
-#define VERSI "2.4"
+#define VERSI "2.5"
 
 // ================== PIN (rangkaian terpasang, jangan diubah) ==================
 const int PIN_TRIG   = 13;
@@ -165,16 +165,21 @@ int paksaEks = -1;                 // ekspresi pilihan dari web ("coba ekspresi"
 unsigned long paksaSampai = 0;
 
 // ================== BUZZER PASIF: NADA & MELODI ==================
-// {frekuensi Hz, lama ms}; frekuensi 0 = jeda; {0,0} = selesai
-const Nada MEL_NYALA[]  = {{1047,80},{1319,80},{1568,80},{2093,180},{0,0}};            // jingle menyala
-const Nada MEL_SENANG[] = {{2093,60},{0,40},{2093,60},{0,40},{3136,170},{0,0}};        // ti-ti-ding!
-const Nada MEL_PINTU[]  = {{1319,280},{0,30},{1047,420},{0,0}};                        // ding-dong
-const Nada MEL_CURIGA[] = {{880,90},{988,90},{1175,200},{0,0}};                        // hmm?
-const Nada MEL_KAGET[]  = {{2637,60},{0,30},{2637,60},{3520,160},{0,0}};
-const Nada MEL_KANTUK[] = {{784,250},{0,60},{659,250},{0,60},{523,420},{0,0}};
+// {frekuensi awal, frekuensi akhir, lama ms}; frekuensi 0 = jeda; ms 0 = selesai
+// gaya robot: nada meluncur naik-turun supaya terdengar "berbicara"
+const Nada MEL_NYALA[]  = {{400,2000,220},{0,0,40},{1047,1047,70},{1319,1319,70},{1568,1568,70},{2093,2093,90},{2093,3200,120},{0,0,0}};
+const Nada MEL_SENANG[] = {{1500,2600,60},{0,0,35},{2600,1800,60},{0,0,35},{1800,3300,130},{0,0,0}};      // bi-bu-biip!
+const Nada MEL_CURIGA[] = {{620,700,170},{0,0,50},{700,1400,240},{0,0,0}};                                  // hmm... hm?
+const Nada MEL_KAGET[]  = {{900,3600,110},{0,0,30},{3600,3600,50},{0,0,30},{3600,3600,70},{0,0,0}};         // fwiip!
+const Nada MEL_PINTU[]  = {{1319,1319,180},{0,0,40},{1047,1047,180},{0,0,40},{1568,1568,320},{0,0,0}};      // bel 3 nada
+const Nada MEL_KANTUK[] = {{1300,420,650},{0,0,120},{520,300,450},{0,0,0}};                                 // huaaam
+const Nada MEL_MARAH[]  = {{190,170,220},{0,0,40},{1400,3000,150},{3000,1400,150},{1400,3000,150},{3000,1400,150},
+                           {1400,3000,150},{3000,1400,150},{1400,3000,150},{3000,1400,150},{0,0,0}};          // grrr + sirene
+const Nada MEL_KUNCI[]  = {{3000,3000,45},{0,0,30},{2200,2200,45},{0,0,30},{3000,3000,45},{0,0,30},{2200,2200,45},{0,0,30},
+                           {3000,3000,45},{0,0,30},{2200,2200,45},{0,0,30},{3000,3000,45},{0,0,30},{2200,2200,45},{0,0,0}};
 const Nada* melodi = nullptr;
 int melI = 0;
-unsigned long melT = 0;
+unsigned long melT = 0, melMulai = 0;
 ESP32PWM nadaPwm;
 bool nadaNempel = false;
 int nadaF = -1;
@@ -182,7 +187,7 @@ bool bolehBunyi();
 void mainkan(const Nada* m) { if (cfg.bj && bolehBunyi()) { melodi = m; melI = 0; melT = 0; } }
 void nada(int f) {                        // f = 0 -> diam
   if (!nadaNempel) { nadaPwm.attachPin(PIN_BUZZER, 2000, 10); nadaNempel = true; nadaF = -1; }
-  if (f == nadaF) return;
+  if (f == nadaF || (f > 0 && nadaF > 0 && abs(f - nadaF) < 8)) return;   // hemat: abaikan beda frekuensi kecil
   nadaF = f;
   if (f > 0) nadaPwm.writeTone(f);
   else nadaPwm.write(cfg.al ? 1023 : 0);  // diam: tahan di level "mati" (HIGH untuk modul low-trigger)
@@ -192,22 +197,30 @@ void lepasNada() {                        // kembali ke buzzer aktif
   nadaPwm.detachPin(PIN_BUZZER); nadaNempel = false;
   pinMode(PIN_BUZZER, OUTPUT); digitalWrite(PIN_BUZZER, cfg.al ? HIGH : LOW);
 }
-void bunyiPasif(unsigned long now, bool b) {
+void bunyiPasif(unsigned long now, bool b, int dj) {
   if (!bolehBunyi()) { melodi = nullptr; nada(0); return; }
   if (melodi) {
-    if (now >= melT) {
-      const Nada& n = melodi[melI];
-      if (n.ms == 0) melodi = nullptr;
-      else { nada(n.f); melT = now + n.ms; melI++; }
+    if (now >= melT) {                    // nada berikutnya
+      if (melodi[melI].ms == 0) melodi = nullptr;
+      else { melMulai = now; melT = now + melodi[melI].ms; melI++; }
     }
-    if (melodi) return;
+    if (melodi) {
+      const Nada& n = melodi[melI - 1];
+      float t = constrain((now - melMulai) / (float)n.ms, 0.0f, 1.0f);
+      nada(n.f1 == 0 ? 0 : (int)(n.f1 + ((int)n.f2 - (int)n.f1) * t));   // nada meluncur
+      return;
+    }
   }
-  if (now < alarmSampai) {                // sirene naik-turun "wiu-wiu"
-    float ph = ((alarmSampai - now) % 450) / 450.0f;
-    nada(1300 + (int)(1300 * (ph < 0.5f ? ph * 2 : (1 - ph) * 2)));
+  if (now < alarmSampai) {                // sirene cepat "wiu-wiu"
+    float ph = ((alarmSampai - now) % 300) / 300.0f;
+    nada(1400 + (int)(1600 * (ph < 0.5f ? ph * 2 : (1 - ph) * 2)));
     return;
   }
-  nada(b ? 2700 : 0);
+  if (now < bipSampai) { nada(3800); return; }   // bip / tik tombol
+  if (b) {                                // makin dekat, makin tinggi
+    int jb = max(cfg.jB, 2);
+    nada(map(constrain(dj > 0 ? dj : jb, 1, jb), 1, jb, 3500, 1800));
+  } else nada(0);
 }
 
 // jam: diambil dari HP setiap kali tersambung (ESP32 tidak punya jam sendiri)
@@ -338,7 +351,7 @@ void tulisServo(float a) {
 
 bool bolehBunyi() { return cfg.bz && !bisu && !cfg.sy; }
 void bip(int ms) { if (bolehBunyi()) bipSampai = millis() + ms; }
-void alarm() { if (bolehBunyi()) alarmSampai = millis() + 900; }
+void alarm() { if (bolehBunyi()) alarmSampai = millis() + 900; mainkan(MEL_MARAH); }
 
 int ukur() {
   digitalWrite(PIN_TRIG, LOW);  delayMicroseconds(2);
@@ -579,9 +592,8 @@ void perintah(const String& s) {
   else if (cmd == "sapa") { senangSampai = millis() + 2500; paksaSampai = 0; mainkan(MEL_SENANG); }
   else if (cmd == "eks") {
     paksaEks = constrain(arg.toInt(), 0, 8); paksaSampai = millis() + 5000;
-    const Nada* m[] = {nullptr, nullptr, MEL_CURIGA, MEL_KAGET, MEL_KANTUK, MEL_SENANG};   // suara ikut ekspresi
-    if (paksaEks <= 5) { if (m[paksaEks]) mainkan(m[paksaEks]); }
-    else if (bolehBunyi()) alarmSampai = millis() + 900;
+    const Nada* m[] = {nullptr, nullptr, MEL_CURIGA, MEL_KAGET, MEL_KANTUK, MEL_SENANG, MEL_MARAH, MEL_KUNCI, MEL_MARAH};
+    if (m[paksaEks]) mainkan(m[paksaEks]);                  // suara ikut ekspresi
   }
   else if (cmd == "mark") tandai();
   else if (cmd == "laser") laserPaksa = !laserPaksa;
@@ -789,7 +801,7 @@ void gerak(unsigned long now) {
       if (!(diZonaPintu(idx(ang)) && pintuBuka)) belajar(ang, d);
       if (cfg.ka && d > 0 && d <= cfg.jB && now >= abaikanSampai) {
         st = S_KUNCI; kunciMulai = now; tAng = ang; tJarak = d;
-        jumlah++; catatKejadian(); alarm();
+        jumlah++; catatKejadian(); alarm(); mainkan(MEL_KUNCI);
         tambahLog("LOCK", "Terkunci " + String(d) + "cm · " + String((int)ang) + "°");
       }
       tAksi = now + cfg.jd;
@@ -893,7 +905,7 @@ void keluaran(unsigned long now) {
       b = (now % per) < 35;
     }
   }
-  if (cfg.bj) bunyiPasif(now, b);
+  if (cfg.bj) bunyiPasif(now, b, dj);
   else { lepasNada(); digitalWrite(PIN_BUZZER, cfg.al ? !b : b); }
 
   bool lz = laserPaksa || cfg.lz == 2 || (cfg.lz == 1 && aktifT);
