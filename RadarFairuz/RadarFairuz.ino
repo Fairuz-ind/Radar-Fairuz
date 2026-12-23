@@ -31,7 +31,7 @@
 #include "tipe.h"
 #include "halaman.h"
 
-#define VERSI "2.0"
+#define VERSI "2.1"
 
 // ================== PIN (rangkaian terpasang, jangan diubah) ==================
 const int PIN_TRIG   = 13;
@@ -873,6 +873,8 @@ void kirimStatus(unsigned long now) {
   ws.broadcastTXT(b);
 }
 
+#include "oled.h"   // 2 layar OLED: mata & status
+
 // ================== SETUP & LOOP ==================
 void setup() {
   Serial.begin(115200);
@@ -897,6 +899,8 @@ void setup() {
   tulisServo(90);
 
   pinMode(PIN_DHT, INPUT_PULLUP);
+
+  mulaiOled();          // layar mata & status (kalau terpasang)
 
   // tes lampu saat menyala
   digitalWrite(PIN_MERAH, HIGH);  delay(200);

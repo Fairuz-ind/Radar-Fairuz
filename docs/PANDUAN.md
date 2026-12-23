@@ -1,23 +1,42 @@
-# Radar Fairuz v2.0 — Panduan Upload
+# Radar Fairuz v2.1 — Panduan Upload
 
-Rangkaian dan pin **tidak berubah sama sekali**. Cukup upload kode baru ini.
+Rangkaian dan pin lama **tidak berubah sama sekali**. v2.1 hanya menambah 2 layar OLED.
+
+## Sambungan OLED (baru)
+| OLED | Letak | SDA | SCL | VCC | GND |
+|---|---|---|---|---|---|
+| 1 · MATA | kepala, di atas sensor ultrasonik | GPIO 21 | GPIO 22 | 3V3 | GND |
+| 2 · STATUS | depan badan | GPIO 18 | GPIO 23 | 3V3 | GND |
+
+- Pasang **OLED mata dulu** juga boleh. OLED status yang belum dipasang otomatis dilewati.
+- Buka Serial Monitor (115200): tertulis `OLED mata : terpasang` kalau kabelnya benar.
+- Kalau layar tetap gelap: tukar kabel SDA dan SCL-nya, lalu cek VCC ke **3V3** (bukan VIN).
 
 ## Isi paket
 - `RadarFairuz/` → folder sketch Arduino (buka `RadarFairuz.ino`)
   - `RadarFairuz.ino` → kode utama
   - `tipe.h` → tipe data (jangan dihapus)
+  - `oled.h` → tampilan layar mata & status (jangan dihapus)
   - `halaman.h` → tampilan web liquid glass (sudah jadi, jangan diedit)
 - `web/radar.html` → sumber tampilan web (cadangan, tidak perlu di-upload)
 - `Pratinjau Radar Fairuz v2.html` → coba tampilannya di HP tanpa alat (mode demo)
 
 ## Cara upload
-1. Buka `RadarFairuz/RadarFairuz.ino` di Arduino IDE. Ketiga file harus ada di folder yang sama.
-2. Library sama seperti v1: **ESP32Servo**, **WebSockets** (Markus Sattler), **IRremote**.
-3. Board: pilih board **ESP32** yang kamu pakai sebelumnya (di menu namanya "NodeMCU-32S" atau "ESP32 Dev Module"; ini ESP32, bukan NodeMCU ESP8266). Upload Speed **115200** kalau sering gagal.
+1. Buka `RadarFairuz/RadarFairuz.ino` di Arduino IDE. Keempat file harus ada di folder yang sama.
+2. Library: **ESP32Servo**, **WebSockets** (Markus Sattler), **IRremote**, ditambah **Adafruit SSD1306**
+   (saat instal, pilih *Install All* supaya **Adafruit GFX** ikut terpasang).
+3. Board: **NodeMCU-32S** (atau ESP32 Dev Module), Upload Speed **115200** kalau sering gagal.
 4. Tekan Upload. Kalau macet di "Connecting...", tahan tombol BOOT sebentar.
 5. Sambungkan HP ke WiFi **RADAR-FAIRUZ** (sandi `fairuz123`), buka **radar.fairuz**.
 
-## Yang baru
+## Yang baru di v2.1 (layar OLED)
+- **Mata** di kepala: berkedip sendiri, melirik ke arah target, ikut arah sapuan, setengah tertutup
+  saat JAGA, marah saat ada penyusup, kaget saat pintu dibuka, senang saat baru menyala.
+- **Status** di badan: radar mini dan info (suhu, lembap, PIR, deteksi, pintu) bergantian tiap 5 detik,
+  peringatan PENYUSUP berkedip, dan gambar pintu saat pintu dibuka.
+- Layar digambar di inti ESP32 yang lain, jadi gerakan radar tidak melambat.
+
+## Yang baru di v2.0
 - Tampilan liquid glass gelap: navbar & pilihan mode berupa lensa cair, riak sentuhan, ikon beranimasi.
 - 4 mode: SAPU, LACAK, JAGA, **MANUAL** (slider, tombol ±10°, atau sentuh layar radar).
 - **Peta**: peta latar ruangan dari alat + titik pantulan terbaru. Tombol rekam ulang peta.
