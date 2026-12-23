@@ -38,14 +38,44 @@ long detikKeTahunBaru(int& tahun) {
 }
 
 // ---------- lagu ----------
+// lagu buatan sendiri dari web (nomor 100), tersimpan di memori alat
+Nada laguBuat[262]; int laguBuatN = 0; char judulBuat[24] = ""; unsigned long laguBuatLama = 0;
+const Nada* ambilLagu(int i) { return i == 100 ? laguBuat : LAGU[i]; }
+const char* judulLagu(int i) { return i == 100 ? judulBuat : JUDUL_LAGU[i]; }
+unsigned long lamaLagu(int i) { return i == 100 ? laguBuatLama : LAMA_LAGU[i]; }
+void muatLaguku() {
+  prefs.begin("radar", true);
+  size_t n = prefs.getBytesLength("lagu");
+  if (n && n <= sizeof(laguBuat)) { prefs.getBytes("lagu", laguBuat, n); laguBuatN = n / sizeof(Nada); String j = prefs.getString("laguj", "Lagu buatanku"); strlcpy(judulBuat, j.c_str(), sizeof(judulBuat)); }
+  prefs.end();
+  laguBuatLama = 0; for (int i = 0; i < laguBuatN; i++) laguBuatLama += laguBuat[i].ms;
+}
+// format dari web: "judul|frek,ms;frek,ms;..."  (frek 0 = jeda)
+void terimaLaguku(const String& a) {
+  int p = a.indexOf('|'); if (p < 0) return;
+  String j = a.substring(0, p); j.trim(); if (!j.length()) j = "Lagu buatanku";
+  strlcpy(judulBuat, j.c_str(), sizeof(judulBuat));
+  int n = 0; unsigned long lama = 0; int i = p + 1;
+  while (i < (int)a.length() && n < 261) {
+    int k = a.indexOf(',', i), e = a.indexOf(';', i); if (k < 0) break; if (e < 0) e = a.length();
+    int fr = a.substring(i, k).toInt(), ms = a.substring(k + 1, e).toInt();
+    if (ms > 0) { laguBuat[n++] = {(uint16_t)fr, (uint16_t)fr, (uint16_t)constrain(ms, 1, 4000)}; lama += ms; }
+    i = e + 1;
+  }
+  laguBuat[n] = {0, 0, 0}; laguBuatN = n + 1; laguBuatLama = lama;
+  prefs.begin("radar", false); prefs.putBytes("lagu", laguBuat, laguBuatN * sizeof(Nada)); prefs.putString("laguj", judulBuat); prefs.end();
+  tambahLog("SYS", String("Lagu baru: ") + judulBuat);
+  kirimCfg();
+}
 void mainLagu(int i) {
+  if (i == 100 && laguBuatN > 1) { laguMain = 100; laguMulai = millis(); laguI = 0; laguT = 0; return; }
   if (i < 0 || i > JUMLAH_LAGU) { laguMain = -1; return; }
   laguMain = i; laguMulai = millis(); laguI = 0; laguT = 0;
 }
 // frekuensi yang harus dibunyikan sekarang: -1 = tidak ada lagu, 0 = jeda
 int laguFrek(unsigned long now) {
   if (laguMain < 0) return -1;
-  const Nada* L = LAGU[laguMain];
+  const Nada* L = ambilLagu(laguMain);
   if (now >= laguT) {
     if (L[laguI].ms == 0) { laguMain = -1; return -1; }
     laguNadaMulai = now; laguT = now + L[laguI].ms; laguI++;
@@ -209,10 +239,10 @@ void layarLagu(unsigned long now) {
     int dy = 3 * sinf(t / 80.0f);
     wajahKecil(oMata, 34, 2 + dy, 0);
     for (int k = 0; k < 3; k++) ikonNada(oMata, (int)(t / 33 + k * 45) % 128, 12 + 6 * sinf(t / 200.0f + k));
-    teksTengah(oMata, 40, JUDUL_LAGU[laguMain], 1);
-    oMata.drawRect(14, 54, 100, 4, SSD1306_WHITE); oMata.fillRect(14, 54, 100 * min(1.0f, t / (float)LAMA_LAGU[laguMain]), 4, SSD1306_WHITE);
+    teksTengah(oMata, 40, judulLagu(laguMain), 1);
+    oMata.drawRect(14, 54, 100, 4, SSD1306_WHITE); oMata.fillRect(14, 54, 100 * min(1.0f, t / (float)max(1UL, lamaLagu(laguMain))), 4, SSD1306_WHITE);
   } else {
-    oMata.setTextSize(1); oMata.setCursor(2, 0); oMata.print(JUDUL_LAGU[laguMain]);
+    oMata.setTextSize(1); oMata.setCursor(2, 0); oMata.print(judulLagu(laguMain));
     int f = max(0, laguFrekTerakhir);
     for (int i = 0; i < 14; i++) {
       int v = 6 + (int)(26 * fabsf(sinf(t / 160.0f + i * 0.9f) * cosf(t / 430.0f + i * 0.4f))) + (f ? (f / 120 + i * 3) % 10 : 0);

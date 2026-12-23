@@ -1,4 +1,4 @@
-# Radar Fairuz v3.3 — Panduan Upload
+# Radar Fairuz v3.4 — Panduan Upload
 
 Rangkaian dan pin lama **tidak berubah sama sekali**. v2.3 menambah layar OLED mata (model Kotak Cowok), layar status, dan tampilan web liquid glass baru.
 
@@ -20,7 +20,7 @@ Rangkaian dan pin lama **tidak berubah sama sekali**. v2.3 menambah layar OLED m
   - `fitur.h` → 7 fitur tambahan, `lagu.h` → nada lagu 8-bit (jangan dihapus)
   - `halaman.h` → tampilan web liquid glass (sudah jadi, jangan diedit)
 - `web/radar.html` → sumber tampilan web (cadangan, tidak perlu di-upload)
-- `Pratinjau Radar Fairuz v3.3.html` → coba tampilannya di HP tanpa alat (mode demo)
+- `Pratinjau Radar Fairuz v3.4.html` → coba tampilannya di HP tanpa alat (mode demo)
 
 ## Cara upload
 1. Buka `RadarFairuz/RadarFairuz.ino` di Arduino IDE. Keenam file harus ada di folder yang sama.
@@ -29,6 +29,16 @@ Rangkaian dan pin lama **tidak berubah sama sekali**. v2.3 menambah layar OLED m
 3. Board: **NodeMCU-32S** (atau ESP32 Dev Module), Upload Speed **115200** kalau sering gagal.
 4. Tekan Upload. Kalau macet di "Connecting...", tahan tombol BOOT sebentar.
 5. Sambungkan HP ke WiFi **RADAR-FAIRUZ** (sandi `fairuz123`), buka **radar.fairuz**.
+
+## Yang baru di v3.4 (musik)
+- **15 lagu 8-bit**: Twinkle Twinkle, Happy Birthday, Ode to Joy, Jingle Bells, Fur Elise, Mary Had a Little Lamb,
+  Frere Jacques, London Bridge, Row Row Row Your Boat, When the Saints, We Wish You a Merry Christmas, Silent Night
+  (semua domain publik) + karangan sendiri: Mars Robot, Patroli Malam, Radar Joget.
+- **🎹 Studio lagu** (FITUR → Bikin lagu sendiri → STUDIO):
+  - Piano 2 oktaf (do re mi…), pilih panjang nada ¼ / ½ / 1 / 2 ketuk, JEDA, HAPUS, tempo 60–220.
+  - Atau ketik **not angka**: `1 1 5 5 6 6 5 -` (' = oktaf atas, , = oktaf bawah, - = panjangkan, _ = setengah ketuk, 0 = jeda).
+  - **DENGAR DI HP** untuk mencoba, **KIRIM KE ALAT** untuk menyimpan & memutar di buzzer (maks 128 nada).
+  - Lagu tersimpan di alat (tetap ada walau dimatikan) dan muncul paling atas di daftar lagu dengan tanda ★.
 
 ## Yang baru di v3.3 (tab FITUR)
 Tab baru **FITUR** di bawah layar web:

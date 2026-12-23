@@ -32,7 +32,7 @@
 #include "tipe.h"
 #include "halaman.h"
 
-#define VERSI "3.3"
+#define VERSI "3.4"
 
 // ================== PIN (rangkaian terpasang, jangan diubah) ==================
 const int PIN_TRIG   = 13;
@@ -183,6 +183,7 @@ void tampilPesan(const String& s);   // di oled.h: pesan berjalan di layar mata
 extern bool ikutAktif; extern int laguMain; extern unsigned long retasMulai; extern volatile int fiturLayar;
 int laguFrek(unsigned long now); void mainLagu(int i); void urusTangan(unsigned long now); void setIkut(bool on);
 int laguFrekTerakhir = 0;
+extern char judulBuat[]; void terimaLaguku(const String& a); void muatLaguku();
 
 // ================== BUZZER PASIF: NADA & MELODI ==================
 // {frekuensi awal, frekuensi akhir, lama ms}; frekuensi 0 = jeda; ms 0 = selesai
@@ -366,7 +367,7 @@ String jsonCfg() {
   bool rst = (sSsid != runSsid) || (sPass != runPass) || (sHost != runHost);
   s += "],\"ssid\":\"" + esc(sSsid) + "\",\"pass\":\"" + esc(sPass) + "\",\"host\":\"" + esc(sHost) +
        "\",\"ip\":\"" + WiFi.softAPIP().toString() + "\",\"ver\":\"" VERSI "\",\"aj\":" + ajari +
-       ",\"rst\":" + (rst ? "true" : "false") + ",\"jk\":" + (jamTahu() ? "true" : "false") + "}";
+       ",\"rst\":" + (rst ? "true" : "false") + ",\"jk\":" + (jamTahu() ? "true" : "false") + ",\"lj\":\"" + esc(judulBuat) + "\"}";
   return s;
 }
 
@@ -669,6 +670,7 @@ void perintah(const String& s) {
   else if (cmd == "retas") { retasMulai = millis(); mainkan(MEL_RETAS); tambahLog("SYS", "Layar diretas! (iseng)"); }
   else if (cmd == "lagu") { int i = arg.toInt(); mainLagu(i); melodi = nullptr; if (i >= 0) tambahLog("SYS", String("Memutar lagu ") + (i + 1)); }
   else if (cmd == "ikut") setIkut(arg.toInt() != 0);
+  else if (cmd == "lagukirim") { terimaLaguku(arg); mainLagu(100); }   // lagu buatan sendiri dari web
   else if (cmd == "sapa") { senangSampai = millis() + 2500; paksaSampai = 0; mainkan(MEL_SENANG); }
   else if (cmd == "eks") {
     paksaEks = constrain(arg.toInt(), 0, 8); paksaSampai = millis() + 5000;
@@ -1095,6 +1097,7 @@ void setup() {
   pinMode(PIN_DHT, INPUT_PULLUP);
 
   mulaiOled();          // layar mata & status (kalau terpasang)
+  muatLaguku();         // lagu buatan sendiri yang tersimpan
 
   // tes lampu saat menyala
   digitalWrite(PIN_MERAH, HIGH);  delay(200);
