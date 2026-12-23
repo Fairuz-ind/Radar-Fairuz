@@ -219,6 +219,7 @@ details .in .row,details .in .sl{background:rgba(255,255,255,.03);border:1px sol
   <div class="gl row"><div><b>Jaga malam otomatis</b><small><input type="time" id="j1"> – <input type="time" id="j2"></small></div><button class="sw" data-sw="jo" aria-label="Jaga malam"></button></div>
   <div class="gl row"><div><b>Buzzer senyap</b><small>Alat tidak berbunyi, peringatan cukup di HP</small></div><button class="sw" data-sw="sy" aria-label="Buzzer senyap"></button></div>
   <div class="gl row"><div><b>Suara di HP</b><small>Bunyi peringatan dari HP</small></div><button class="sw" data-sw="sh" aria-label="Suara di HP"></button></div>
+  <div class="gl row"><div><b>Rapikan gambar radar</b><small>Benda kecil tampil sebagai titik + perkiraan ukuran. Hanya tampilan, deteksi tidak berubah.</small></div><button class="sw" id="swRp" aria-label="Rapikan gambar radar"></button></div>
   <div class="gl row"><div><b>Getar HP</b><small>Hanya HP ini (Android)</small></div><button class="sw" id="swV" aria-label="Getar"></button></div>
   <div class="h orb">MATA OLED</div>
   <div class="gl row"><div><b>Layar mata</b><small>Nyalakan/matikan OLED mata</small></div><button class="sw" data-sw="om" aria-label="Layar mata"></button></div>
@@ -288,6 +289,24 @@ let C=null, ws=null, demo=false, page='radar', zoneView=true;
 const BG=new Array(181).fill(-2), PTS=new Array(181).fill(null), LOGS=[];
 let HIST={jk:false,c:new Array(24).fill(0),s:new Array(24).fill(-999)};
 let vib=true;try{vib=localStorage.getItem('rf_vib')!=='0'}catch(e){}
+let rapi=true;try{rapi=localStorage.getItem('rf_rapi')!=='0'}catch(e){}
+// ---- perapian peta: benda kecil tampil kecil (hasil Lab Radar Fairuz) ----
+const RAPI={beam:22,tol:8,kecil:10};let rapiKey='',rapiObj=[];
+function rapikan(raw){const key=raw.join(',');if(key===rapiKey)return rapiObj;rapiKey=key;
+ const seg=[];let s=null;
+ for(let i=0;i<=180;i++){const d=raw[i];if(!(d>0)){if(s){seg.push(s);s=null}continue}
+  const p=raw[i-1],gap=p>0?Math.sqrt(d*d+p*p-2*d*p*Math.cos(D2R)):1e9;   // jarak antar titik berdekatan (cm)
+  if(s&&gap<=Math.max(RAPI.tol*2,Math.max(d,p)*.1))s.e=i;else{if(s)seg.push(s);s={b:i,e:i}}}
+ if(s)seg.push(s);const obj=[];
+ for(const g of seg){const w=g.e-g.b+1,ds=raw.slice(g.b,g.e+1),dmin=Math.min(...ds);
+  if(w-RAPI.beam<=RAPI.kecil){const wd=Math.max(1,w-RAPI.beam);obj.push({k:'t',a:(g.b+g.e)/2,d:dmin,cm:2*dmin*Math.tan(wd*D2R/2)})}
+  else{const pts=[];for(let i=g.b;i<=g.e;i++)pts.push([i,raw[i]]);obj.push({k:'d',pts})}}   // dinding digambar utuh
+ return rapiObj=obj}
+function gambarRapi(ctx,P,W,M,warna,tebal,putus){const o=rapikan(BG);ctx.lineJoin='round';
+ for(const b of o){if(b.k==='d'){ctx.beginPath();b.pts.forEach(([a,d],j)=>{const[x,y]=P(a,Math.min(d,M));j?ctx.lineTo(x,y):ctx.moveTo(x,y)});
+   ctx.strokeStyle=warna;ctx.lineWidth=tebal;if(putus)ctx.setLineDash(putus);ctx.stroke();ctx.setLineDash([])}
+  else if(b.d<=M){const[x,y]=P(b.a,b.d);ctx.fillStyle='#8dffb0';ctx.shadowColor='#8dffb0';ctx.shadowBlur=W/60;ctx.beginPath();ctx.arc(x,y,W/90,0,7);ctx.fill();ctx.shadowBlur=0;
+   ctx.fillStyle='rgba(141,255,176,.9)';ctx.font=`${W/34}px Rajdhani, sans-serif`;ctx.fillText('±'+Math.round(b.cm)+' cm',x+W/70,y-W/70)}}}
 const now=()=>performance.now();
 
 function kirim(p){if(demo){demoCmd(p);return}if(ws&&ws.readyState===1)ws.send(p)}
@@ -386,8 +405,9 @@ function drawRadar(){const W=cv.width,H=cv.height,c=W/2,oy=H*.94,R=Math.min(W*.4
  for(let k=1;k<=4;k++){g.beginPath();g.arc(c,oy,R*k/4,Math.PI,2*Math.PI);g.stroke();g.fillText(Math.round(M*k/4)+'',c+R*k/4-W/24,oy-W/90)}
  for(let a=0;a<=180;a+=30){g.beginPath();g.moveTo(c,oy);g.lineTo(c+R*Math.cos(-a*D2R),oy+R*Math.sin(-a*D2R));g.stroke()}
  g.strokeStyle='rgba(255,95,122,.35)';g.setLineDash([W/90,W/90]);g.beginPath();g.arc(c,oy,jb()/M*R,Math.PI,2*Math.PI);g.stroke();g.strokeStyle='rgba(255,210,63,.3)';g.beginPath();g.arc(c,oy,jw()/M*R,Math.PI,2*Math.PI);g.stroke();
- g.beginPath();let on=false;for(let a=0;a<=180;a++){const v=BG[a];if(v>0){const[x,y]=P(a,Math.min(v,M));on?g.lineTo(x,y):g.moveTo(x,y);on=true}else on=false}
- g.strokeStyle='rgba(140,240,255,.7)';g.lineWidth=W/220;g.setLineDash([W/80,W/120]);g.stroke();g.setLineDash([]);
+ if(rapi)gambarRapi(g,P,W,M,'rgba(140,240,255,.7)',W/220,[W/80,W/120]);
+ else{g.beginPath();let on=false;for(let a=0;a<=180;a++){const v=BG[a];if(v>0){const[x,y]=P(a,Math.min(v,M));on?g.lineTo(x,y):g.moveTo(x,y);on=true}else on=false}
+ g.strokeStyle='rgba(140,240,255,.7)';g.lineWidth=W/220;g.setLineDash([W/80,W/120]);g.stroke();g.setLineDash([])}
  for(let k=0;k<22;k++){const a=S.a-k*1.2*(S.lk||S.mn?0:1)*(S._dir||1);g.strokeStyle=`rgba(120,210,255,${.45*(1-k/22)})`;g.lineWidth=W/70;g.beginPath();g.moveTo(c,oy);g.lineTo(c+R*Math.cos(-a*D2R),oy+R*Math.sin(-a*D2R));g.stroke();if(S.lk||S.mn)break}
  for(let a=0;a<=180;a++){const p=PTS[a];if(!p)continue;const age=(t-p.t)/2500;if(age>1){PTS[a]=null;continue}const[x,y]=P(a,Math.min(p.d,M));
   const col=p.d<=jb()?'255,95,122':p.d<=jw()?'255,210,63':'140,240,255';g.fillStyle=`rgba(${col},${1-age})`;g.beginPath();g.arc(x,y,W/110,0,7);g.fill()}
@@ -401,8 +421,9 @@ function drawMap(){if(!mp.width)return;const W=mp.width,H=mp.height,M=jm(),S2=Ma
  gm.strokeStyle='rgba(255,255,255,.07)';gm.lineWidth=1;const step=50*S2;
  for(let x=ox%step;x<W;x+=step){gm.beginPath();gm.moveTo(x,0);gm.lineTo(x,oy);gm.stroke()}for(let y=oy;y>0;y-=step){gm.beginPath();gm.moveTo(0,y);gm.lineTo(W,y);gm.stroke()}
  if(zoneView&&C){if(C.v.zp)zona(gm,ox,oy,M*S2,C.v.zpA,C.v.zpB,'rgba(255,210,63,.16)');if(C.v.zi)zona(gm,ox,oy,M*S2,C.v.ziA,C.v.ziB,'rgba(255,255,255,.08)')}
- gm.beginPath();let on=false;for(let a=0;a<=180;a++){const v=BG[a];if(v>0){const[x,y]=P(a,v);on?gm.lineTo(x,y):gm.moveTo(x,y);on=true}else on=false}
- gm.strokeStyle='rgba(255,255,255,.85)';gm.lineWidth=W/150;gm.lineJoin='round';gm.stroke();
+ if(rapi)gambarRapi(gm,P,W,1e9,'rgba(255,255,255,.85)',W/150,null);
+ else{gm.beginPath();let on=false;for(let a=0;a<=180;a++){const v=BG[a];if(v>0){const[x,y]=P(a,v);on?gm.lineTo(x,y):gm.moveTo(x,y);on=true}else on=false}
+ gm.strokeStyle='rgba(255,255,255,.85)';gm.lineWidth=W/150;gm.lineJoin='round';gm.stroke()}
  const t=now();for(let a=0;a<=180;a++){const p=PTS[a];if(!p)continue;const[x,y]=P(a,p.d);gm.fillStyle=`rgba(126,232,255,${Math.max(.15,1-(t-p.t)/2500)})`;gm.beginPath();gm.arc(x,y,W/120,0,7);gm.fill()}
  gm.fillStyle='rgba(255,255,255,.55)';gm.font=`${W/34}px Orb, sans-serif`;gm.fillText('1 kotak = 50 cm',W/30,H/14);
  if(BG.every(v=>v===-2)){gm.textAlign='center';gm.fillText('menunggu peta dari alat…',W/2,H/2);gm.textAlign='start'}
@@ -499,6 +520,7 @@ function konfig(m){C=m;
  if(!geserK)renderZona();drawMap()}
 function irMasuk(c){irTerakhir=c;const e=$('irLast');if(e)e.textContent=namaKode(c)}
 $('j1').onchange=e=>{if(C)kirimSet('j1',t2m(e.target.value))};$('j2').onchange=e=>{if(C)kirimSet('j2',t2m(e.target.value))};
+$('swRp').classList.toggle('on',rapi);$('swRp').onclick=()=>{rapi=!rapi;$('swRp').classList.toggle('on',rapi);try{localStorage.setItem('rf_rapi',rapi?'1':'0')}catch(e){};drawMap();buzz(15)};
 $('swV').classList.toggle('on',vib);$('swV').onclick=()=>{vib=!vib;$('swV').classList.toggle('on',vib);try{localStorage.setItem('rf_vib',vib?'1':'0')}catch(e){};buzz(20)};
 let resetSiap=0;$('bReset').onclick=()=>{if(Date.now()-resetSiap>3000){resetSiap=Date.now();$('bReset').textContent='YAKIN? TEKAN LAGI';setTimeout(()=>$('bReset').textContent='KEMBALIKAN SEMUA KE AWAL',3000);return}
  kirim('reset');resetSiap=0;$('bReset').textContent='KEMBALIKAN SEMUA KE AWAL';toast('↺','Pengaturan kembali ke awal','')};
