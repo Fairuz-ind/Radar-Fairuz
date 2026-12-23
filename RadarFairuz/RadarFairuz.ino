@@ -28,10 +28,11 @@
 #include <Preferences.h>
 #include <ESP32Servo.h>
 #include <IRremote.hpp>
+#include <esp_system.h>
 #include "tipe.h"
 #include "halaman.h"
 
-#define VERSI "3.1"
+#define VERSI "3.2"
 
 // ================== PIN (rangkaian terpasang, jangan diubah) ==================
 const int PIN_TRIG   = 13;
@@ -1094,6 +1095,15 @@ void setup() {
 
   mulaiRekam();
   bip(150); mainkan(MEL_NYALA);
+  {                                   // catat kenapa alat menyala ulang (untuk mencari masalah)
+    esp_reset_reason_t r = esp_reset_reason();
+    const char* why = r == ESP_RST_BROWNOUT ? "DAYA KURANG (brownout) - cek charger/kabel" :
+                      r == ESP_RST_PANIC ? "program error (crash)" :
+                      (r == ESP_RST_INT_WDT || r == ESP_RST_TASK_WDT || r == ESP_RST_WDT) ? "program macet (watchdog)" :
+                      r == ESP_RST_SW ? "restart dari HP" : r == ESP_RST_POWERON ? "baru dicolok" : "lainnya";
+    tambahLog("SYS", String("Menyala: ") + why);
+    Serial.print("Alasan menyala: "); Serial.println(why);
+  }
 
   Serial.println();
   Serial.println("=== RADAR FAIRUZ v" VERSI " SIAP ===");
@@ -1122,4 +1132,6 @@ void loop() {
   if (simpanPada && now > simpanPada) { simpanPada = 0; simpan(); }
 
   if (restartPada && now > restartPada) ESP.restart();
+  static unsigned long tCekServo = 0;     // jaga-jaga: pasang ulang servo kalau terlepas
+  if (now - tCekServo > 3000) { tCekServo = now; if (!servo.attached()) { servo.setPeriodHertz(50); servo.attach(PIN_SERVO, 500, 2400); tulisServo(ang); tambahLog("SYS", "Servo dipasang ulang"); } }
 }
