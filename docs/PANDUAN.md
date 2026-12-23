@@ -1,4 +1,4 @@
-# Radar Fairuz v2.8 — Panduan Upload
+# Radar Fairuz v2.9 — Panduan Upload
 
 Rangkaian dan pin lama **tidak berubah sama sekali**. v2.3 menambah layar OLED mata (model Kotak Cowok), layar status, dan tampilan web liquid glass baru.
 
@@ -19,7 +19,7 @@ Rangkaian dan pin lama **tidak berubah sama sekali**. v2.3 menambah layar OLED m
   - `oled.h` → tampilan layar mata & status (jangan dihapus)
   - `halaman.h` → tampilan web liquid glass (sudah jadi, jangan diedit)
 - `web/radar.html` → sumber tampilan web (cadangan, tidak perlu di-upload)
-- `Pratinjau Radar Fairuz v2.8.html` → coba tampilannya di HP tanpa alat (mode demo)
+- `Pratinjau Radar Fairuz v2.9.html` → coba tampilannya di HP tanpa alat (mode demo)
 
 ## Cara upload
 1. Buka `RadarFairuz/RadarFairuz.ino` di Arduino IDE. Keempat file harus ada di folder yang sama.
@@ -28,6 +28,16 @@ Rangkaian dan pin lama **tidak berubah sama sekali**. v2.3 menambah layar OLED m
 3. Board: **NodeMCU-32S** (atau ESP32 Dev Module), Upload Speed **115200** kalau sering gagal.
 4. Tekan Upload. Kalau macet di "Connecting...", tahan tombol BOOT sebentar.
 5. Sambungkan HP ke WiFi **RADAR-FAIRUZ** (sandi `fairuz123`), buka **radar.fairuz**.
+
+## Yang baru di v2.9 (rekam peta teliti)
+- Saat **REKAM ULANG PETA**, setiap sudut (per 1°) diukur **9 kali**; alat memilih **jarak yang paling sering
+  muncul** (paling stabil), bukan rata-rata, jadi pantulan nyasar terbuang.
+- Rekam dilakukan **2 putaran (pergi & pulang)**; kalau kedua bacaan cocok dirata-rata, kalau beda dipilih yang lebih stabil.
+- Lama rekam sekitar **2 menit** (sekitar 1 menit kalau 1 putaran). Kemajuan tampil di PETA & chip status (mis. "MEREKAM PETA 45%").
+- Atur di ATUR → LANJUTAN → **REKAM PETA**: *Sampel per sudut* (3–15) dan *Putaran rekam* (1× / 2×).
+- Peta yang sudah direkam tidak lagi "luntur" oleh bacaan sehari-hari yang melompat-lompat.
+  Kalau perabot dipindah, cukup rekam ulang.
+- Selama merekam, jangan lewat di depan radar.
 
 ## Yang baru di v2.8 (peta lebih rapi)
 - **Tidak ada lagi "duri"**: bacaan yang melompat sendirian dibuang, lubang 1–2 sudut ditambal, garis dihaluskan.

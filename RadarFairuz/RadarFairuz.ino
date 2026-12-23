@@ -31,7 +31,7 @@
 #include "tipe.h"
 #include "halaman.h"
 
-#define VERSI "2.8"
+#define VERSI "2.9"
 
 // ================== PIN (rangkaian terpasang, jangan diubah) ==================
 const int PIN_TRIG   = 13;
@@ -68,8 +68,11 @@ struct Cfg {
   int om, ob, ot, ok;                    // mata OLED: nyala, kecerahan (%), detik sebelum mengantuk, kedip saat mengunci
   // ---- baru di v2.4 ----
   int bj;                                // jenis buzzer: 0 aktif, 1 pasif (bisa nada & melodi)
+  // ---- baru di v2.9 ----
+  int rs, rp;                            // rekam peta: sampel per sudut, jumlah putaran (1-2)
 };
-const int CFG_VER = 7;
+const int CFG_VER = 8;
+const size_t CFG_V7_LEN = offsetof(Cfg, rs);   // ukuran pengaturan versi 2.4-2.8
 const size_t CFG_V6_LEN = offsetof(Cfg, bj);   // ukuran pengaturan versi 2.3
 const size_t CFG_V5_LEN = offsetof(Cfg, om);   // ukuran pengaturan versi 2.0-2.2
 const size_t CFG_V4_LEN = offsetof(Cfg, zp);   // ukuran pengaturan versi 1.0
@@ -96,7 +99,7 @@ Opt opts[] = {
   {"zp",&cfg.zp,0,1}, {"zpA",&cfg.zpA,0,90}, {"zpB",&cfg.zpB,0,90}, {"zpD",&cfg.zpD,10,150},
   {"zi",&cfg.zi,0,1}, {"ziA",&cfg.ziA,90,180}, {"ziB",&cfg.ziB,90,180},
   {"jo",&cfg.jo,0,1}, {"j1",&cfg.j1,0,1439}, {"j2",&cfg.j2,0,1439}, {"sy",&cfg.sy,0,1},
-  {"om",&cfg.om,0,1}, {"ob",&cfg.ob,5,100}, {"ot",&cfg.ot,5,600}, {"ok",&cfg.ok,0,1}, {"bj",&cfg.bj,0,1},
+  {"om",&cfg.om,0,1}, {"ob",&cfg.ob,5,100}, {"ot",&cfg.ot,5,600}, {"ok",&cfg.ok,0,1}, {"bj",&cfg.bj,0,1}, {"rs",&cfg.rs,3,15}, {"rp",&cfg.rp,1,2},
 };
 const int N_OPT = sizeof(opts) / sizeof(opts[0]);
 
@@ -105,7 +108,7 @@ void bawaanV2() {
   cfg.zi = 0; cfg.ziA = 150; cfg.ziB = 180;
   cfg.jo = 0; cfg.j1 = 22 * 60; cfg.j2 = 5 * 60 + 30; cfg.sy = 0;
 }
-void bawaanV23() { cfg.om = 1; cfg.ob = 70; cfg.ot = 30; cfg.ok = 1; cfg.bj = 0; }
+void bawaanV23() { cfg.om = 1; cfg.ob = 70; cfg.ot = 30; cfg.ok = 1; cfg.bj = 0; cfg.rs = 9; cfg.rp = 2; }
 
 void bawaanCfg() {
   cfg.ver = CFG_VER;
@@ -140,6 +143,10 @@ unsigned long tAksi = 0;
 
 int16_t bg[181];          // peta latar: -2 = belum tahu, -1 = kosong, >0 = jarak (cm)
 uint8_t bgMiss[181], bgHit[181];
+// rekam peta teliti
+int rekBuf[15], rekA[181];
+uint8_t rekK[181], rekN = 0, rekPass = 0, rekFase = 0;
+int rekPersen = -1;                   // kemajuan rekam (0-100), -1 = tidak merekam
 bool bgSiap = false;
 
 unsigned long kunciMulai = 0, abaikanSampai = 0, cariMulai = 0;
@@ -302,7 +309,11 @@ void muat() {
   } else if (n == CFG_V6_LEN) {          // pengaturan dari versi 2.3
     Cfg t;
     prefs.getBytes("cfg", &t, CFG_V6_LEN);
-    if (t.ver == 6) { memcpy(&cfg, &t, CFG_V6_LEN); cfg.ver = CFG_VER; cfg.bj = 0; }
+    if (t.ver == 6) { memcpy(&cfg, &t, CFG_V6_LEN); cfg.ver = CFG_VER; cfg.bj = 0; cfg.rs = 9; cfg.rp = 2; }
+  } else if (n == CFG_V7_LEN) {          // pengaturan dari versi 2.4-2.8
+    Cfg t;
+    prefs.getBytes("cfg", &t, CFG_V7_LEN);
+    if (t.ver == 7) { memcpy(&cfg, &t, CFG_V7_LEN); cfg.ver = CFG_VER; cfg.rs = 9; cfg.rp = 2; }
   }
   sSsid = prefs.getString("ssid", sSsid);
   sPass = prefs.getString("pass", sPass);
@@ -409,9 +420,11 @@ void belajar(float a, int d) {
   int i = idx(a);
   if (d > 0) {
     bgMiss[i] = 0;
-    bg[i] = (bg[i] <= 0) ? d : (bg[i] * 3 + d) / 4;
-  } else if (++bgMiss[i] >= 3) {
-    bgMiss[i] = 3;
+    if (bg[i] <= 0) bg[i] = d;
+    else if (abs(d - bg[i]) <= max(8, bg[i] * 8 / 100)) bg[i] = (bg[i] * 7 + d) / 8;   // hanya bacaan yang cocok, pelan-pelan
+
+  } else if (++bgMiss[i] >= 8) {         // butuh banyak kali kosong berturut-turut
+    bgMiss[i] = 8;
     bg[i] = -1;
   }
 }
@@ -496,6 +509,27 @@ St dasar() {
 
 void keDiam() { st = S_DIAM; ang = cfg.pr; tulisServo(ang); tAksi = millis() + 300; }
 
+// dari banyak sampel, cari kelompok jarak yang paling sering muncul (paling stabil), ambil nilai tengahnya
+int nilaiStabil(int* v, int n, uint8_t& kuat) {
+  int ok[15], m = 0;
+  for (int i = 0; i < n; i++) if (v[i] > 0) ok[m++] = v[i];
+  if (m * 2 < n) { kuat = n - m; return -1; }          // kebanyakan tidak ada pantulan
+  for (int i = 1; i < m; i++) { int x = ok[i], j = i - 1; while (j >= 0 && ok[j] > x) { ok[j + 1] = ok[j]; j--; } ok[j + 1] = x; }
+  int bestI = 0, bestJ = 0;
+  for (int i = 0, j = 0; i < m; i++) {                 // jendela geser: rentang selebar toleransi
+    while (ok[i] - ok[j] > max(3, ok[j] * 3 / 100)) j++;
+    if (i - j > bestI - bestJ) { bestI = i; bestJ = j; }
+  }
+  kuat = bestI - bestJ + 1;
+  return ok[(bestI + bestJ) / 2];
+}
+void gabungRekam(int i, int v, uint8_t k) {          // gabungkan putaran pergi & pulang
+  int a = rekA[i]; uint8_t ka = rekK[i];
+  if (a > 0 && v > 0) bg[i] = abs(a - v) <= max(5, a * 5 / 100) ? (a * ka + v * k) / (ka + k) : (ka >= k ? a : v);
+  else bg[i] = a > 0 ? a : (v > 0 ? v : -1);
+  bgMiss[i] = 0;
+}
+
 void mulaiRekam() {
   for (int i = 0; i <= 180; i++) { bg[i] = -2; bgMiss[i] = 0; bgHit[i] = 0; }
   bgSiap = false;
@@ -503,6 +537,8 @@ void mulaiRekam() {
   ang = cfg.sMin; arah = 1;
   tulisServo(ang);
   tAksi = millis() + 700;
+  rekPass = 0; rekFase = 0; rekN = 0; rekPersen = 0;
+  for (int i = 0; i <= 180; i++) { rekA[i] = -1; rekK[i] = 0; }
   st = S_REKAM;
   tambahLog("SYS", "Merekam peta latar...");
 }
@@ -519,7 +555,8 @@ void setMode(int m) {
 void setManual(int a) {
   manual = true;
   manAng = constrain(a, 0, 180);
-  if (st == S_REKAM) bgSiap = true;   // rekam dihentikan, peta parsial tetap dipakai
+  if (st == S_REKAM) { bgSiap = true; rekPersen = -1;   // rekam dihentikan, peta parsial tetap dipakai
+    for (int j = 0; j <= 180; j++) if (bg[j] == -2 && rekA[j] != -1) bg[j] = rekA[j]; }
   st = S_MANUAL;
 }
 
@@ -795,13 +832,25 @@ void gerak(unsigned long now) {
   if (now < tAksi) return;
   switch (st) {
     case S_REKAM: {
-      ang += cfg.sp;
-      if (ang > cfg.sMax) ang = cfg.sMax;
-      tulisServo(ang);
-      delay(35);                          // tunggu servo berhenti bergetar dulu
-      int d = ukurStabil(); jarak = d;
-      belajar(ang, d);
-      if (ang >= cfg.sMax) {
+      // fase 0: servo baru bergerak -> tunggu benar-benar diam
+      if (rekFase == 0) { rekFase = 1; rekN = 0; tAksi = now + 70 + cfg.jd; break; }
+      // fase 1: ambil sampel satu per satu (tidak memblokir web)
+      int d = ukur(); jarak = d;
+      rekBuf[rekN++] = d;
+      if (rekN < constrain(cfg.rs, 3, 15)) { tAksi = now + 8; break; }
+      uint8_t kuat; int v = nilaiStabil(rekBuf, rekN, kuat);
+      int i = idx(ang);
+      if (rekPass == 0) { rekA[i] = v; rekK[i] = kuat; bg[i] = v; } else gabungRekam(i, v, kuat);   // bg diisi sementara sebagai pratinjau
+      int total = (cfg.sMax - cfg.sMin + 1) * constrain(cfg.rp, 1, 2);
+      int sudah = rekPass == 0 ? (int)lround(ang) - cfg.sMin + 1 : (cfg.sMax - cfg.sMin + 1) + cfg.sMax - (int)lround(ang) + 1;
+      rekPersen = constrain(sudah * 100 / max(1, total), 0, 100);
+      bool ujung = rekPass == 0 ? ang >= cfg.sMax : ang <= cfg.sMin;
+      if (!ujung) { ang += rekPass == 0 ? 1 : -1; tulisServo(ang); rekFase = 0; tAksi = now; break; }
+      if (rekPass == 0 && cfg.rp >= 2) { rekPass = 1; rekFase = 0; tAksi = now + 300; break; }   // putaran balik
+      if (cfg.rp < 2) for (int j = cfg.sMin; j <= cfg.sMax; j++) { bg[j] = rekA[j]; bgMiss[j] = 0; }
+      for (int j = 0; j <= 180; j++) if (j < cfg.sMin || j > cfg.sMax) bg[j] = -2;
+      rekPersen = -1;
+      {
         bgSiap = true;
         simpanRefPintu();
         pintuBuka = false; pintuHit = pintuOk = 0;
@@ -809,7 +858,7 @@ void gerak(unsigned long now) {
         { String p = jsonPeta(); ws.broadcastTXT(p); }
         st = dasar();
         if (st == S_DIAM) { keDiam(); return; }
-        arah = -1;
+        arah = rekPass ? 1 : -1;
       }
       tAksi = now + cfg.jd;
     } break;
@@ -971,13 +1020,13 @@ void kirimStatus(unsigned long now) {
   if (ws.connectedClients() == 0) return;
   bool aktifT = (st == S_LACAK || st == S_KUNCI);
   int du = st == S_LACAK ? (now - lacakMulai) / 1000 : st == S_KUNCI ? (now - kunciMulai) / 1000 : 0;
-  char b[380];
+  char b[400];
   snprintf(b, sizeof(b),
     "{\"t\":\"s\",\"a\":%d,\"d\":%d,\"ta\":%d,\"td\":%d,\"m\":%d,\"mn\":%d,\"st\":\"%s\",\"lk\":%d,"
-    "\"n\":%d,\"du\":%d,\"p\":%d,\"tc\":%d,\"hm\":%d,\"mu\":%d,\"lz\":%d,\"bg\":%d,\"dr\":%d,\"jd\":%d,\"ex\":%d,\"eg\":%d}",
+    "\"n\":%d,\"du\":%d,\"p\":%d,\"tc\":%d,\"hm\":%d,\"mu\":%d,\"lz\":%d,\"bg\":%d,\"dr\":%d,\"jd\":%d,\"ex\":%d,\"eg\":%d,\"rk\":%d}",
     (int)lround(ang), jarak, (int)lround(tAng), tJarak, (int)mode, manual, teksStatus(), aktifT,
     jumlah, du, pirStat, isnan(suhu) ? -999 : (int)lround(suhu * 10), isnan(lembap) ? -1 : (int)lround(lembap),
-    bisu, laserNyala, bgSiap, pintuBuka, dalamJadwal, (int)eksNow, (int)eksFlag);
+    bisu, laserNyala, bgSiap, pintuBuka, dalamJadwal, (int)eksNow, (int)eksFlag, rekPersen);
   ws.broadcastTXT(b);
 }
 
