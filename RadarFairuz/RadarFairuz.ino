@@ -31,7 +31,7 @@
 #include "tipe.h"
 #include "halaman.h"
 
-#define VERSI "2.7"
+#define VERSI "2.8"
 
 // ================== PIN (rangkaian terpasang, jangan diubah) ==================
 const int PIN_TRIG   = 13;
@@ -367,6 +367,17 @@ int ukur() {
   int cm = (int)(dur * v / 2.0f);
   if (cm < 2 || cm > cfg.jM) return -1;
   return cm;
+}
+
+// ukur 3 kali, ambil nilai tengah (median): buang pantulan nyasar
+int ukurStabil() {
+  int v[3]; int n = 0;
+  for (int k = 0; k < 3; k++) { int d = ukur(); if (d > 0) v[n++] = d; delay(6); }
+  if (n == 0) return -1;
+  if (n == 1) return v[0];
+  if (n == 2) return (v[0] + v[1]) / 2;
+  int a = v[0], b = v[1], c = v[2];
+  return max(min(a, b), min(max(a, b), c));
 }
 
 int bgAt(int i) {
@@ -787,7 +798,8 @@ void gerak(unsigned long now) {
       ang += cfg.sp;
       if (ang > cfg.sMax) ang = cfg.sMax;
       tulisServo(ang);
-      int d = ukur(); jarak = d;
+      delay(35);                          // tunggu servo berhenti bergetar dulu
+      int d = ukurStabil(); jarak = d;
       belajar(ang, d);
       if (ang >= cfg.sMax) {
         bgSiap = true;
