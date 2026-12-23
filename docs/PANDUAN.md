@@ -1,6 +1,6 @@
-# Radar Fairuz v2.2 — Panduan Upload
+# Radar Fairuz v2.3 — Panduan Upload
 
-Rangkaian dan pin lama **tidak berubah sama sekali**. v2.2 menambah layar OLED mata (model Kotak Cowok) dan layar status.
+Rangkaian dan pin lama **tidak berubah sama sekali**. v2.3 menambah layar OLED mata (model Kotak Cowok), layar status, dan tampilan web liquid glass baru.
 
 ## Sambungan OLED (baru)
 | OLED | Letak | SDA | SCL | VCC | GND |
@@ -19,7 +19,7 @@ Rangkaian dan pin lama **tidak berubah sama sekali**. v2.2 menambah layar OLED m
   - `oled.h` → tampilan layar mata & status (jangan dihapus)
   - `halaman.h` → tampilan web liquid glass (sudah jadi, jangan diedit)
 - `web/radar.html` → sumber tampilan web (cadangan, tidak perlu di-upload)
-- `Pratinjau Radar Fairuz v2.html` → coba tampilannya di HP tanpa alat (mode demo)
+- `Pratinjau Radar Fairuz v2.3.html` → coba tampilannya di HP tanpa alat (mode demo)
 
 ## Cara upload
 1. Buka `RadarFairuz/RadarFairuz.ino` di Arduino IDE. Keempat file harus ada di folder yang sama.
@@ -29,7 +29,15 @@ Rangkaian dan pin lama **tidak berubah sama sekali**. v2.2 menambah layar OLED m
 4. Tekan Upload. Kalau macet di "Connecting...", tahan tombol BOOT sebentar.
 5. Sambungkan HP ke WiFi **RADAR-FAIRUZ** (sandi `fairuz123`), buka **radar.fairuz**.
 
-## Yang baru di v2.2 (mata OLED model Kotak Cowok)
+## Yang baru di v2.3 (web)
+- **Liquid glass baru**: kaca lebih bening, tepi berpendar pelangi, kilap di atas panel. Latar tetap diam supaya ringan.
+- **Mata kembaran** di tab RADAR: ekspresinya sama dengan OLED saat itu, berubah merah saat sangar.
+- Tombol **SAPA**: mata di alat langsung senang mengedip.
+- Tab ATUR → **MATA OLED**: nyala/mati layar, kecerahan, waktu sebelum mengantuk, kedip saat mengunci,
+  dan **Coba ekspresi** (tampil 5 detik di OLED, cocok untuk syuting video).
+- Pengaturan lama otomatis dibawa ke v2.3.
+
+## Mata OLED model Kotak Cowok
 | Keadaan radar | Ekspresi mata |
 |---|---|
 | Baru menyala / HP tersambung | Senang: mengedip + nyengir |

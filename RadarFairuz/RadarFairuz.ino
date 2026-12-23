@@ -31,7 +31,7 @@
 #include "tipe.h"
 #include "halaman.h"
 
-#define VERSI "2.2"
+#define VERSI "2.3"
 
 // ================== PIN (rangkaian terpasang, jangan diubah) ==================
 const int PIN_TRIG   = 13;
@@ -64,8 +64,11 @@ struct Cfg {
   int zi, ziA, ziB;                      // zona diabaikan: aktif, sudut awal, sudut akhir
   int jo, j1, j2;                        // jadwal jaga otomatis: aktif, mulai & selesai (menit dari 00:00)
   int sy;                                // buzzer senyap (hanya peringatan di HP)
+  // ---- baru di v2.3 ----
+  int om, ob, ot, ok;                    // mata OLED: nyala, kecerahan (%), detik sebelum mengantuk, kedip saat mengunci
 };
-const int CFG_VER = 5;
+const int CFG_VER = 6;
+const size_t CFG_V5_LEN = offsetof(Cfg, om);   // ukuran pengaturan versi 2.0-2.2
 const size_t CFG_V4_LEN = offsetof(Cfg, zp);   // ukuran pengaturan versi 1.0
 Cfg cfg;
 String sSsid, sPass, sHost;      // yang tersimpan
@@ -90,6 +93,7 @@ Opt opts[] = {
   {"zp",&cfg.zp,0,1}, {"zpA",&cfg.zpA,0,90}, {"zpB",&cfg.zpB,0,90}, {"zpD",&cfg.zpD,10,150},
   {"zi",&cfg.zi,0,1}, {"ziA",&cfg.ziA,90,180}, {"ziB",&cfg.ziB,90,180},
   {"jo",&cfg.jo,0,1}, {"j1",&cfg.j1,0,1439}, {"j2",&cfg.j2,0,1439}, {"sy",&cfg.sy,0,1},
+  {"om",&cfg.om,0,1}, {"ob",&cfg.ob,5,100}, {"ot",&cfg.ot,5,600}, {"ok",&cfg.ok,0,1},
 };
 const int N_OPT = sizeof(opts) / sizeof(opts[0]);
 
@@ -98,6 +102,7 @@ void bawaanV2() {
   cfg.zi = 0; cfg.ziA = 150; cfg.ziB = 180;
   cfg.jo = 0; cfg.j1 = 22 * 60; cfg.j2 = 5 * 60 + 30; cfg.sy = 0;
 }
+void bawaanV23() { cfg.om = 1; cfg.ob = 70; cfg.ot = 30; cfg.ok = 1; }
 
 void bawaanCfg() {
   cfg.ver = CFG_VER;
@@ -109,6 +114,7 @@ void bawaanCfg() {
   cfg.ia = 1; cfg.dh = 1;
   for (int i = 0; i < 21; i++) cfg.ir[i] = IR_BAWAAN[i];
   bawaanV2();
+  bawaanV23();
 }
 
 // ================== OBJEK ==================
@@ -151,6 +157,9 @@ unsigned long pirLogT = 0;
 volatile bool hpPutus = false;   // ada HP yang keluar dari WiFi
 unsigned long simpanPada = 0;      // simpan otomatis beberapa detik setelah pengaturan diubah
 unsigned long senangSampai = 0;    // mata OLED tersenyum saat HP tersambung
+volatile int eksNow = 5, eksFlag = 0;   // ekspresi mata saat ini (dikirim ke web)
+int paksaEks = -1;                 // ekspresi pilihan dari web ("coba ekspresi")
+unsigned long paksaSampai = 0;
 
 // jam: diambil dari HP setiap kali tersambung (ESP32 tidak punya jam sendiri)
 long jamDasar = -1;                // detik lokal saat millis() = 0
@@ -221,7 +230,11 @@ void muat() {
   } else if (n == CFG_V4_LEN) {          // pengaturan dari versi 1.0: dipakai lagi, ditambah yang baru
     Cfg t;
     prefs.getBytes("cfg", &t, CFG_V4_LEN);
-    if (t.ver == 4) { memcpy(&cfg, &t, CFG_V4_LEN); cfg.ver = CFG_VER; bawaanV2(); }
+    if (t.ver == 4) { memcpy(&cfg, &t, CFG_V4_LEN); cfg.ver = CFG_VER; bawaanV2(); bawaanV23(); }
+  } else if (n == CFG_V5_LEN) {          // pengaturan dari versi 2.0-2.2
+    Cfg t;
+    prefs.getBytes("cfg", &t, CFG_V5_LEN);
+    if (t.ver == 5) { memcpy(&cfg, &t, CFG_V5_LEN); cfg.ver = CFG_VER; bawaanV23(); }
   }
   sSsid = prefs.getString("ssid", sSsid);
   sPass = prefs.getString("pass", sPass);
@@ -510,6 +523,8 @@ void perintah(const String& s) {
   else if (cmd == "peta") { String p = jsonPeta(); ws.broadcastTXT(p); }
   else if (cmd == "hist") { String h = jsonRiwayat(); ws.broadcastTXT(h); }
   else if (cmd == "man") setManual(arg.toInt());
+  else if (cmd == "sapa") { senangSampai = millis() + 2500; paksaSampai = 0; }
+  else if (cmd == "eks") { paksaEks = constrain(arg.toInt(), 0, 8); paksaSampai = millis() + 5000; }
   else if (cmd == "mark") tandai();
   else if (cmd == "laser") laserPaksa = !laserPaksa;
   else if (cmd == "mute") bisu = !bisu;
@@ -865,13 +880,13 @@ void kirimStatus(unsigned long now) {
   if (ws.connectedClients() == 0) return;
   bool aktifT = (st == S_LACAK || st == S_KUNCI);
   int du = st == S_LACAK ? (now - lacakMulai) / 1000 : st == S_KUNCI ? (now - kunciMulai) / 1000 : 0;
-  char b[340];
+  char b[380];
   snprintf(b, sizeof(b),
     "{\"t\":\"s\",\"a\":%d,\"d\":%d,\"ta\":%d,\"td\":%d,\"m\":%d,\"mn\":%d,\"st\":\"%s\",\"lk\":%d,"
-    "\"n\":%d,\"du\":%d,\"p\":%d,\"tc\":%d,\"hm\":%d,\"mu\":%d,\"lz\":%d,\"bg\":%d,\"dr\":%d,\"jd\":%d}",
+    "\"n\":%d,\"du\":%d,\"p\":%d,\"tc\":%d,\"hm\":%d,\"mu\":%d,\"lz\":%d,\"bg\":%d,\"dr\":%d,\"jd\":%d,\"ex\":%d,\"eg\":%d}",
     (int)lround(ang), jarak, (int)lround(tAng), tJarak, (int)mode, manual, teksStatus(), aktifT,
     jumlah, du, pirStat, isnan(suhu) ? -999 : (int)lround(suhu * 10), isnan(lembap) ? -1 : (int)lround(lembap),
-    bisu, laserNyala, bgSiap, pintuBuka, dalamJadwal);
+    bisu, laserNyala, bgSiap, pintuBuka, dalamJadwal, (int)eksNow, (int)eksFlag);
   ws.broadcastTXT(b);
 }
 

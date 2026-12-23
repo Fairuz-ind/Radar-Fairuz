@@ -87,6 +87,11 @@ void tandaGetar(Adafruit_SSD1306& o) {
 // memilih ekspresi dari keadaan radar
 Eks pilihEkspresi(unsigned long now, bool& getar, bool& kunci) {
   getar = false; kunci = false;
+  if (paksaEks >= 0 && now < paksaSampai) {       // dipilih dari web ("coba ekspresi")
+    if (paksaEks == 7) { kunci = true; return E_MARAH; }
+    if (paksaEks == 8) { getar = true; return E_MARAH; }
+    return (Eks)constrain(paksaEks, 0, 6);
+  }
   if (now - nyalaPada < 2500 || now < senangSampai) return E_SENANG;
   bool jagaLacak = (st == S_LACAK && mode == M_JAGA);
   if (st == S_KUNCI) { kunci = true; return E_MARAH; }
@@ -96,7 +101,7 @@ Eks pilihEkspresi(unsigned long now, bool& getar, bool& kunci) {
   if (st == S_CARI) return E_CURIGA;
   if (st == S_DIAM) {
     if (diamMulai == 0) diamMulai = now;
-    return (now - diamMulai > 30000) ? E_KANTUK : E_SANTAI;
+    return (now - diamMulai > (unsigned long)cfg.ot * 1000UL) ? E_KANTUK : E_SANTAI;
   }
   diamMulai = 0;
   if (st == S_LACAK) return E_MELIRIK;
@@ -107,6 +112,7 @@ void gambarMata(unsigned long now) {
   bool getar, kunci;
   Eks baru = pilihEkspresi(now, getar, kunci);
   if (baru != eks) { eks = baru; eksMulai = now; }
+  eksNow = eks; eksFlag = getar ? 1 : kunci ? 2 : 0;
   bool marah = (eks == E_MARAH);
 
   // target bentuk + arah pandang
@@ -195,7 +201,7 @@ void gambarMata(unsigned long now) {
       break;
   }
   sudutBidik(oMata, (int)sudutN);
-  oMata.invertDisplay(kunci && ((now - eksMulai) / 300) % 2 == 0);   // MENGUNCI: berkedip terbalik
+  oMata.invertDisplay(cfg.ok && kunci && ((now - eksMulai) / 300) % 2 == 0);   // MENGUNCI: berkedip terbalik
   oMata.display();
 }
 
@@ -288,7 +294,20 @@ void tugasLayar(void*) {
   unsigned long tStat = 0;
   for (;;) {
     unsigned long now = millis();
-    if (adaMata) gambarMata(now);                         // ~30 fps
+    if (adaMata) {
+      static int obLama = -1; static bool omLama = true;
+      if (cfg.om != omLama) {                              // layar mata dinyalakan/dimatikan dari web
+        omLama = cfg.om; oMata.invertDisplay(false);
+        oMata.ssd1306_command(cfg.om ? SSD1306_DISPLAYON : SSD1306_DISPLAYOFF);
+      }
+      if (cfg.ob != obLama) {                              // kecerahan
+        obLama = cfg.ob; oMata.ssd1306_command(SSD1306_SETCONTRAST); oMata.ssd1306_command((uint8_t)map(cfg.ob, 5, 100, 1, 255));
+      }
+      if (cfg.om) gambarMata(now);                        // ~30 fps
+      else {                                               // tetap hitung ekspresi supaya web tetap tahu
+        bool g, k; eksNow = pilihEkspresi(now, g, k); eksFlag = g ? 1 : k ? 2 : 0;
+      }
+    }
     if (adaStat && now - tStat >= 120) { tStat = now; gambarStatus(now); }   // ~8 fps
     vTaskDelay(pdMS_TO_TICKS(adaMata ? 33 : 60));
   }
