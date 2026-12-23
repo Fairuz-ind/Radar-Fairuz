@@ -589,9 +589,14 @@ $('bMark').onclick=()=>{kirim('mark');buzz(15)};$('bMute').onclick=()=>{kirim('m
 $('bScan').onclick=()=>{kirim('relearn');for(let i=0;i<=180;i++)BG[i]=-2;drawMap();toast('◌','Merekam peta latar…','kosongkan ruangan sebentar')};
 $('bZoneView').onclick=()=>{zoneView=!zoneView;$('bZoneView').textContent=zoneView?'SEMBUNYIKAN ZONA':'TAMPILKAN ZONA';drawMap()};
 let manDrag=false,manT=0;
-function kirimMan(v){v=Math.max(0,Math.min(180,Math.round(v)));$('sMan').value=v;$('oMan').textContent=v+'°';manT=now();kirim('man:'+v)}
+// kirim sudut manual: maks ~16x per detik, dan nilai TERAKHIR selalu terkirim (tidak ada yang tertinggal)
+let manTerakhir=-1,manKirimT=0,manTunda=0;
+function kirimManCepat(v){v=Math.max(0,Math.min(180,Math.round(v)));manT=now();if(v===manTerakhir)return;
+ const t=Date.now(),kirimNow=()=>{manKirimT=Date.now();manTerakhir=v;kirim('man:'+v)};clearTimeout(manTunda);
+ if(t-manKirimT>=60)kirimNow();else manTunda=setTimeout(kirimNow,60-(t-manKirimT))}
+function kirimMan(v){v=Math.max(0,Math.min(180,Math.round(v)));$('sMan').value=v;$('oMan').textContent=v+'°';kirimManCepat(v)}
 $('sMan').addEventListener('pointerdown',()=>manDrag=true);addEventListener('pointerup',()=>manDrag=false);
-let tm=0;$('sMan').oninput=e=>{const t=Date.now();$('oMan').textContent=e.target.value+'°';manT=now();if(t-tm>80){tm=t;kirim('man:'+e.target.value)}};$('sMan').onchange=e=>kirimMan(+e.target.value);
+$('sMan').oninput=e=>{$('oMan').textContent=e.target.value+'°';kirimManCepat(+e.target.value)};$('sMan').onchange=e=>kirimMan(+e.target.value);
 document.querySelectorAll('#man [data-d]').forEach(b=>b.onclick=()=>{const d=b.dataset.d;if(d==='l')kirim('laser');else kirimMan(d==='c'?90:+$('sMan').value+(+d));buzz(10)});
 function arah(e){if(!S.mn)return;const r=cv.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=r.height*.94-(e.clientY-r.top);if(y<-10)return;kirimMan(Math.atan2(y,x)*R2D)}
 cv.addEventListener('pointerdown',e=>{arah(e);try{cv.setPointerCapture(e.pointerId)}catch(x){}});cv.addEventListener('pointermove',e=>{if(e.buttons&&S.mn){const t=Date.now();if(t-tm>80){tm=t;arah(e)}}});

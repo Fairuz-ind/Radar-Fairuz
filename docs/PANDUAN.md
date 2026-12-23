@@ -1,4 +1,4 @@
-# Radar Fairuz v3.0 — Panduan Upload
+# Radar Fairuz v3.1 — Panduan Upload
 
 Rangkaian dan pin lama **tidak berubah sama sekali**. v2.3 menambah layar OLED mata (model Kotak Cowok), layar status, dan tampilan web liquid glass baru.
 
@@ -19,7 +19,7 @@ Rangkaian dan pin lama **tidak berubah sama sekali**. v2.3 menambah layar OLED m
   - `oled.h` → tampilan layar mata & status (jangan dihapus)
   - `halaman.h` → tampilan web liquid glass (sudah jadi, jangan diedit)
 - `web/radar.html` → sumber tampilan web (cadangan, tidak perlu di-upload)
-- `Pratinjau Radar Fairuz v3.0.html` → coba tampilannya di HP tanpa alat (mode demo)
+- `Pratinjau Radar Fairuz v3.1.html` → coba tampilannya di HP tanpa alat (mode demo)
 
 ## Cara upload
 1. Buka `RadarFairuz/RadarFairuz.ino` di Arduino IDE. Keempat file harus ada di folder yang sama.
@@ -28,6 +28,12 @@ Rangkaian dan pin lama **tidak berubah sama sekali**. v2.3 menambah layar OLED m
 3. Board: **NodeMCU-32S** (atau ESP32 Dev Module), Upload Speed **115200** kalau sering gagal.
 4. Tekan Upload. Kalau macet di "Connecting...", tahan tombol BOOT sebentar.
 5. Sambungkan HP ke WiFi **RADAR-FAIRUZ** (sandi `fairuz123`), buka **radar.fairuz**.
+
+## Perbaikan v3.1 (servo manual)
+- Geser servo di mode MANUAL sekarang selalu sampai: posisi **terakhir** jarimu pasti terkirim
+  (dulu bisa tertinggal kalau jari berhenti tanpa dilepas).
+- Servo langsung bergerak begitu perintah datang, tidak menunggu giliran pengukuran.
+- Kalau servo masih kadang "ngadat", cek daya: pakai charger HP 5V 2A / power bank, jangan dari port laptop.
 
 ## Yang baru di v3.0 (video ke layar mata)
 - Tab RADAR → kotak MATA OLED → tombol **🎬 VIDEO** → **Pilih video dari HP**.

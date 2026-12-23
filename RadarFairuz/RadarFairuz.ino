@@ -31,7 +31,7 @@
 #include "tipe.h"
 #include "halaman.h"
 
-#define VERSI "3.0"
+#define VERSI "3.1"
 
 // ================== PIN (rangkaian terpasang, jangan diubah) ==================
 const int PIN_TRIG   = 13;
@@ -558,6 +558,7 @@ void setMode(int m) {
 void setManual(int a) {
   manual = true;
   manAng = constrain(a, 0, 180);
+  if (st == S_MANUAL) { ang = manAng; tulisServo(ang); }   // langsung gerak, tidak menunggu giliran
   if (st == S_REKAM) { bgSiap = true; rekPersen = -1;   // rekam dihentikan, peta parsial tetap dipakai
     for (int j = 0; j <= 180; j++) if (bg[j] == -2 && rekA[j] != -1) bg[j] = rekA[j]; }
   st = S_MANUAL;
