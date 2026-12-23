@@ -32,7 +32,7 @@
 #include "tipe.h"
 #include "halaman.h"
 
-#define VERSI "3.4"
+#define VERSI "3.6"
 
 // ================== PIN (rangkaian terpasang, jangan diubah) ==================
 const int PIN_TRIG   = 13;

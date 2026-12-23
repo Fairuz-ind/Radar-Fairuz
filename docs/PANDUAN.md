@@ -1,4 +1,4 @@
-# Radar Fairuz v3.5 — Panduan Upload
+# Radar Fairuz v3.6 — Panduan Upload
 
 Rangkaian dan pin lama **tidak berubah sama sekali**. v2.3 menambah layar OLED mata (model Kotak Cowok), layar status, dan tampilan web liquid glass baru.
 
@@ -20,7 +20,7 @@ Rangkaian dan pin lama **tidak berubah sama sekali**. v2.3 menambah layar OLED m
   - `fitur.h` → 7 fitur tambahan, `lagu.h` → nada lagu 8-bit (jangan dihapus)
   - `halaman.h` → tampilan web liquid glass (sudah jadi, jangan diedit)
 - `web/radar.html` → sumber tampilan web (cadangan, tidak perlu di-upload)
-- `Pratinjau Radar Fairuz v3.5.html` → coba tampilannya di HP tanpa alat (mode demo)
+- `Pratinjau Radar Fairuz v3.6.html` → coba tampilannya di HP tanpa alat (mode demo)
 
 ## Cara upload
 1. Buka `RadarFairuz/RadarFairuz.ino` di Arduino IDE. Keenam file harus ada di folder yang sama.
@@ -29,6 +29,13 @@ Rangkaian dan pin lama **tidak berubah sama sekali**. v2.3 menambah layar OLED m
 3. Board: **NodeMCU-32S** (atau ESP32 Dev Module), Upload Speed **115200** kalau sering gagal.
 4. Tekan Upload. Kalau macet di "Connecting...", tahan tombol BOOT sebentar.
 5. Sambungkan HP ke WiFi **RADAR-FAIRUZ** (sandi `fairuz123`), buka **radar.fairuz**.
+
+## Yang baru di v3.6
+- **PENTING — pilih file:** jendela **"Login ke RADAR-FAIRUZ"** bawaan Android tidak mengizinkan memilih file.
+  Buka **Chrome** lalu ketik **192.168.4.1** (alamat angka; atau tekan BUKA DI CHROME di tab FITUR). Kalau masih gagal, matikan data seluler sebentar. Kalau Android bertanya
+  "WiFi tanpa internet", pilih tetap sambungkan. Setelah itu tombol pilih video/musik/studio berfungsi.
+- **🎧 Musik dari HP** (tab FITUR): pilih lagu (MP3/M4A/MP4) → **suara asli keluar dari HP**, layar mata jadi
+  **MATA JOGET** / **EQUALIZER** / **GELOMBANG** mengikuti ketukan; kepala radar bisa ikut bergoyang.
 
 ## Yang baru di v3.5 (musik sendiri)
 - Studio lagu → **🎧 Pilih musik dari HP** (MP3/M4A/WAV) → pilih **mulai dari detik** & **panjang** (10–45 dtk)
