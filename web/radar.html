@@ -214,7 +214,7 @@ details .in .row,details .in .sl{background:rgba(255,255,255,.03);border:1px sol
   <div class="gl row"><div><b>Layar mata</b><small>Nyalakan/matikan OLED mata</small></div><button class="sw" data-sw="om" aria-label="Layar mata"></button></div>
   <div class="gl sl" data-r="ob"></div><div class="gl sl" data-r="ot"></div>
   <div class="gl row"><div><b>Layar berkedip saat mengunci</b><small>Matikan kalau terlalu silau</small></div><button class="sw" data-sw="ok" aria-label="Kedip saat mengunci"></button></div>
-  <div class="gl row" style="display:block"><b>Coba ekspresi</b><small style="display:block;font-size:12px;opacity:.55">Ketuk untuk menampilkan di OLED selama 5 detik</small>
+  <div class="gl row" style="display:block"><b>Coba ekspresi</b><small style="display:block;font-size:12px;opacity:.55">Ketuk untuk menampilkan di OLED selama 5 detik (buzzer pasif ikut bersuara)</small>
    <div class="eyepick orb" id="eyePick"><span data-e="0">SANTAI</span><span data-e="5">SENANG</span><span data-e="2">CURIGA</span><span data-e="3">KAGET</span><span data-e="4">NGANTUK</span><span data-e="6">MARAH</span><span data-e="8">MEMUNCAK</span><span data-e="7">KUNCI</span></div></div>
   <div class="h orb">LANJUTAN</div>
   <div id="adv"></div>
@@ -433,6 +433,7 @@ const SC=[
  {g:'LAMPU & SUARA',k:'la',l:'LED lampu lalu lintas',t:'sw'},
  {g:'LAMPU & SUARA',k:'bz',l:'Buzzer',t:'pick',o:['MATI','NORMAL','HANYA ALARM']},
  {g:'LAMPU & SUARA',k:'al',l:'Buzzer aktif-LOW',t:'sw',h:'Nyalakan untuk modul "low level trigger"'},
+ {g:'LAMPU & SUARA',k:'bj',l:'Jenis buzzer',t:'pick',o:['AKTIF','PASIF'],h:'PASIF = bisa nada & melodi (jingle, ding-dong, sirene)'},
  {g:'LAMPU & SUARA',k:'lz',l:'Laser otomatis',t:'pick',o:['MATI','SAAT MELACAK','SELALU'],h:'Jangan arahkan laser ke mata'},
  {g:'LAMPU & SUARA',k:'br',l:'Bip saat tombol remot ditekan',t:'sw'},
  {g:'REMOT',k:'ia',l:'Remot IR aktif',t:'sw'},
@@ -585,7 +586,7 @@ let DM=null;
 function mulaiDemo(){
  if(demo)return;demo=true;if(ws){ws.onclose=null;try{ws.close()}catch(e){}}setLink('demo');
  const v={jB:30,jW:60,jM:400,kp:15,ks:1,ka:0,lk:20,sMin:0,sMax:180,sp:2,jd:30,of:0,bl:0,lg:8,ki:3,wh:15,bt:30,wd:10,ab:3,pa:1,cm:10,pr:90,aj:1,la:1,bz:1,al:1,lz:1,sh:1,br:1,ia:1,dh:1,
-  zp:1,zpA:0,zpB:25,zpD:40,zi:0,ziA:150,ziB:180,jo:0,j1:1320,j2:330,sy:0,om:1,ob:70,ot:30,ok:1};
+  zp:1,zpA:0,zpB:25,zpD:40,zi:0,ziA:150,ziB:180,jo:0,j1:1320,j2:330,sy:0,om:1,ob:70,ot:30,ok:1,bj:0};
  DM={ex:5,exP:-1,exS:0,boot:performance.now(),st:'REKAM',m:0,mn:0,man:90,a:0,dir:1,ta:90,td:-1,lk:0,n:0,lz:0,mu:0,p:0,cari:0,ign:0,t0:0,bg:new Array(181).fill(-2),door:0,doorT:0,doorAng:0,doorOpen:false,person:null,last:performance.now()};
  const h=new Date().getHours(),c=new Array(24).fill(0),s=new Array(24).fill(-999);
  for(let i=0;i<=h;i++){c[i]=[0,0,1,0,0,0,1,3,2,1,0,1,2,1,0,1,0,2,3,1,0,0,1,0][i]||0;s[i]=Math.round((27+3*Math.sin((i-8)/24*2*Math.PI))*10)}

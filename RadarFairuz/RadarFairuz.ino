@@ -31,7 +31,7 @@
 #include "tipe.h"
 #include "halaman.h"
 
-#define VERSI "2.3"
+#define VERSI "2.4"
 
 // ================== PIN (rangkaian terpasang, jangan diubah) ==================
 const int PIN_TRIG   = 13;
@@ -66,8 +66,11 @@ struct Cfg {
   int sy;                                // buzzer senyap (hanya peringatan di HP)
   // ---- baru di v2.3 ----
   int om, ob, ot, ok;                    // mata OLED: nyala, kecerahan (%), detik sebelum mengantuk, kedip saat mengunci
+  // ---- baru di v2.4 ----
+  int bj;                                // jenis buzzer: 0 aktif, 1 pasif (bisa nada & melodi)
 };
-const int CFG_VER = 6;
+const int CFG_VER = 7;
+const size_t CFG_V6_LEN = offsetof(Cfg, bj);   // ukuran pengaturan versi 2.3
 const size_t CFG_V5_LEN = offsetof(Cfg, om);   // ukuran pengaturan versi 2.0-2.2
 const size_t CFG_V4_LEN = offsetof(Cfg, zp);   // ukuran pengaturan versi 1.0
 Cfg cfg;
@@ -93,7 +96,7 @@ Opt opts[] = {
   {"zp",&cfg.zp,0,1}, {"zpA",&cfg.zpA,0,90}, {"zpB",&cfg.zpB,0,90}, {"zpD",&cfg.zpD,10,150},
   {"zi",&cfg.zi,0,1}, {"ziA",&cfg.ziA,90,180}, {"ziB",&cfg.ziB,90,180},
   {"jo",&cfg.jo,0,1}, {"j1",&cfg.j1,0,1439}, {"j2",&cfg.j2,0,1439}, {"sy",&cfg.sy,0,1},
-  {"om",&cfg.om,0,1}, {"ob",&cfg.ob,5,100}, {"ot",&cfg.ot,5,600}, {"ok",&cfg.ok,0,1},
+  {"om",&cfg.om,0,1}, {"ob",&cfg.ob,5,100}, {"ot",&cfg.ot,5,600}, {"ok",&cfg.ok,0,1}, {"bj",&cfg.bj,0,1},
 };
 const int N_OPT = sizeof(opts) / sizeof(opts[0]);
 
@@ -102,7 +105,7 @@ void bawaanV2() {
   cfg.zi = 0; cfg.ziA = 150; cfg.ziB = 180;
   cfg.jo = 0; cfg.j1 = 22 * 60; cfg.j2 = 5 * 60 + 30; cfg.sy = 0;
 }
-void bawaanV23() { cfg.om = 1; cfg.ob = 70; cfg.ot = 30; cfg.ok = 1; }
+void bawaanV23() { cfg.om = 1; cfg.ob = 70; cfg.ot = 30; cfg.ok = 1; cfg.bj = 0; }
 
 void bawaanCfg() {
   cfg.ver = CFG_VER;
@@ -160,6 +163,52 @@ unsigned long senangSampai = 0;    // mata OLED tersenyum saat HP tersambung
 volatile int eksNow = 5, eksFlag = 0;   // ekspresi mata saat ini (dikirim ke web)
 int paksaEks = -1;                 // ekspresi pilihan dari web ("coba ekspresi")
 unsigned long paksaSampai = 0;
+
+// ================== BUZZER PASIF: NADA & MELODI ==================
+// {frekuensi Hz, lama ms}; frekuensi 0 = jeda; {0,0} = selesai
+const Nada MEL_NYALA[]  = {{1047,80},{1319,80},{1568,80},{2093,180},{0,0}};            // jingle menyala
+const Nada MEL_SENANG[] = {{2093,60},{0,40},{2093,60},{0,40},{3136,170},{0,0}};        // ti-ti-ding!
+const Nada MEL_PINTU[]  = {{1319,280},{0,30},{1047,420},{0,0}};                        // ding-dong
+const Nada MEL_CURIGA[] = {{880,90},{988,90},{1175,200},{0,0}};                        // hmm?
+const Nada MEL_KAGET[]  = {{2637,60},{0,30},{2637,60},{3520,160},{0,0}};
+const Nada MEL_KANTUK[] = {{784,250},{0,60},{659,250},{0,60},{523,420},{0,0}};
+const Nada* melodi = nullptr;
+int melI = 0;
+unsigned long melT = 0;
+ESP32PWM nadaPwm;
+bool nadaNempel = false;
+int nadaF = -1;
+bool bolehBunyi();
+void mainkan(const Nada* m) { if (cfg.bj && bolehBunyi()) { melodi = m; melI = 0; melT = 0; } }
+void nada(int f) {                        // f = 0 -> diam
+  if (!nadaNempel) { nadaPwm.attachPin(PIN_BUZZER, 2000, 10); nadaNempel = true; nadaF = -1; }
+  if (f == nadaF) return;
+  nadaF = f;
+  if (f > 0) nadaPwm.writeTone(f);
+  else nadaPwm.write(cfg.al ? 1023 : 0);  // diam: tahan di level "mati" (HIGH untuk modul low-trigger)
+}
+void lepasNada() {                        // kembali ke buzzer aktif
+  if (!nadaNempel) return;
+  nadaPwm.detachPin(PIN_BUZZER); nadaNempel = false;
+  pinMode(PIN_BUZZER, OUTPUT); digitalWrite(PIN_BUZZER, cfg.al ? HIGH : LOW);
+}
+void bunyiPasif(unsigned long now, bool b) {
+  if (!bolehBunyi()) { melodi = nullptr; nada(0); return; }
+  if (melodi) {
+    if (now >= melT) {
+      const Nada& n = melodi[melI];
+      if (n.ms == 0) melodi = nullptr;
+      else { nada(n.f); melT = now + n.ms; melI++; }
+    }
+    if (melodi) return;
+  }
+  if (now < alarmSampai) {                // sirene naik-turun "wiu-wiu"
+    float ph = ((alarmSampai - now) % 450) / 450.0f;
+    nada(1300 + (int)(1300 * (ph < 0.5f ? ph * 2 : (1 - ph) * 2)));
+    return;
+  }
+  nada(b ? 2700 : 0);
+}
 
 // jam: diambil dari HP setiap kali tersambung (ESP32 tidak punya jam sendiri)
 long jamDasar = -1;                // detik lokal saat millis() = 0
@@ -235,6 +284,10 @@ void muat() {
     Cfg t;
     prefs.getBytes("cfg", &t, CFG_V5_LEN);
     if (t.ver == 5) { memcpy(&cfg, &t, CFG_V5_LEN); cfg.ver = CFG_VER; bawaanV23(); }
+  } else if (n == CFG_V6_LEN) {          // pengaturan dari versi 2.3
+    Cfg t;
+    prefs.getBytes("cfg", &t, CFG_V6_LEN);
+    if (t.ver == 6) { memcpy(&cfg, &t, CFG_V6_LEN); cfg.ver = CFG_VER; cfg.bj = 0; }
   }
   sSsid = prefs.getString("ssid", sSsid);
   sPass = prefs.getString("pass", sPass);
@@ -399,7 +452,7 @@ void cekPintu(float a, int d, unsigned long now) {
     if (++pintuHit >= 2 && !pintuBuka && now - pintuT > 8000) {
       pintuBuka = true; pintuT = now; catatKejadian();
       tambahLog("DOOR", "Pintu dibuka · " + String(d) + "cm · " + String(i) + "°");
-      bip(200);
+      bip(200); mainkan(MEL_PINTU);
     }
   } else if (d > 0 || r == -1) {
     pintuHit = 0;
@@ -523,8 +576,13 @@ void perintah(const String& s) {
   else if (cmd == "peta") { String p = jsonPeta(); ws.broadcastTXT(p); }
   else if (cmd == "hist") { String h = jsonRiwayat(); ws.broadcastTXT(h); }
   else if (cmd == "man") setManual(arg.toInt());
-  else if (cmd == "sapa") { senangSampai = millis() + 2500; paksaSampai = 0; }
-  else if (cmd == "eks") { paksaEks = constrain(arg.toInt(), 0, 8); paksaSampai = millis() + 5000; }
+  else if (cmd == "sapa") { senangSampai = millis() + 2500; paksaSampai = 0; mainkan(MEL_SENANG); }
+  else if (cmd == "eks") {
+    paksaEks = constrain(arg.toInt(), 0, 8); paksaSampai = millis() + 5000;
+    const Nada* m[] = {nullptr, nullptr, MEL_CURIGA, MEL_KAGET, MEL_KANTUK, MEL_SENANG};   // suara ikut ekspresi
+    if (paksaEks <= 5) { if (m[paksaEks]) mainkan(m[paksaEks]); }
+    else if (bolehBunyi()) alarmSampai = millis() + 900;
+  }
   else if (cmd == "mark") tandai();
   else if (cmd == "laser") laserPaksa = !laserPaksa;
   else if (cmd == "mute") bisu = !bisu;
@@ -557,7 +615,7 @@ void perintah(const String& s) {
 
 void wsEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t len) {
   if (type == WStype_CONNECTED) {
-    senangSampai = millis() + 2500;
+    senangSampai = millis() + 2500; mainkan(MEL_SENANG);
     String c = jsonCfg();
     ws.sendTXT(num, c);
     { String p = jsonPeta(); ws.sendTXT(num, p); }
@@ -835,7 +893,8 @@ void keluaran(unsigned long now) {
       b = (now % per) < 35;
     }
   }
-  digitalWrite(PIN_BUZZER, cfg.al ? !b : b);
+  if (cfg.bj) bunyiPasif(now, b);
+  else { lepasNada(); digitalWrite(PIN_BUZZER, cfg.al ? !b : b); }
 
   bool lz = laserPaksa || cfg.lz == 2 || (cfg.lz == 1 && aktifT);
   if (now < kilatLaser) lz = ((kilatLaser - now) / 80) % 2;
@@ -911,6 +970,7 @@ void setup() {
   digitalWrite(PIN_BUZZER, cfg.al ? HIGH : LOW);   // buzzer diam
 
   ESP32PWM::allocateTimer(0);
+  ESP32PWM::allocateTimer(1);   // timer kedua untuk nada buzzer pasif
   servo.setPeriodHertz(50);
   servo.attach(PIN_SERVO, 500, 2400);
   tulisServo(90);
@@ -943,7 +1003,7 @@ void setup() {
   IrReceiver.registerReceiveCompleteCallback(irSelesai);
 
   mulaiRekam();
-  bip(150);
+  bip(150); mainkan(MEL_NYALA);
 
   Serial.println();
   Serial.println("=== RADAR FAIRUZ v" VERSI " SIAP ===");
