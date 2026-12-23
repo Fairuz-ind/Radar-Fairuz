@@ -25,31 +25,40 @@ uint8_t cariOled(TwoWire& w) {
   return 0;
 }
 
-// ---------------- MATA (model Kotak Cowok) ----------------
-// Ekspresi: santai, melirik, curiga, kaget, mengantuk, senang, marah.
-// Bentuk mata berubah halus antar ekspresi; simbol & mulut ikut ekspresi.
+// ---------------- MATA (model Kotak Cowok, dinamis) ----------------
+// Ekspresi: santai, melirik, curiga, kaget, mengantuk, senang, marah + mode pesan.
+// Gerak memakai "pegas" (sedikit memantul), pupil ikut arah pandangan, kedipan kelopak realistis.
 enum Eks { E_SANTAI, E_MELIRIK, E_CURIGA, E_KAGET, E_KANTUK, E_SENANG, E_MARAH };
-struct Wajah { float dx, w, h, cy, a, lidL, lidR, boL, biL, boR, biR; };
+struct Wajah { float w, h, cy, a, lidL, lidR, boL, biL, boR, biR; };
 const Wajah W_EKS[] = {
-  // dx   w   h   cy   a  lidL lidR boL biL boR biR
-  {  0, 32, 32, 34,  0,  0,  0, 10, 10, 10, 10},   // santai
-  {-11, 28, 32, 34,  0,  0,  0, 10, 11, 10, 11},   // melirik
-  {  5, 32, 32, 34,  0, 16,  0, 24, 26, 10,  4},   // curiga
-  {  0, 34, 38, 36,  0,  0,  0,  4,  2,  4,  2},   // kaget
-  {  0, 32, 22, 38,  0, 10, 10, 22, 24, 22, 24},   // mengantuk
-  {  0, 32, 32, 34,  0,  0,  0,  6,  8,  9, 11},   // senang
-  {  0, 36, 26, 37,  1,  0,  0, 10, 10, 10, 10},   // marah
+  // w   h   cy   a  lidL lidR boL biL boR biR
+  {32, 32, 34,  0,  0,  0, 10, 10, 10, 10},   // santai
+  {28, 32, 34,  0,  0,  0, 10, 11, 10, 11},   // melirik
+  {32, 32, 34,  0, 16,  0, 24, 26, 10,  4},   // curiga
+  {34, 38, 36,  0,  0,  0,  4,  2,  4,  2},   // kaget
+  {32, 22, 38,  0, 10, 10, 22, 24, 22, 24},   // mengantuk
+  {32, 32, 34,  0,  0,  0,  6,  8,  9, 11},   // senang
+  {36, 26, 37,  1,  0,  0, 10, 10, 10, 10},   // marah
+};
+struct Pegas {
+  float v, vel, t, k, c;
+  float step(float dt) { for (int i = 0; i < 4; i++) { float a = k * (t - v) - c * vel; vel += a * dt / 4; v += vel * dt / 4; } return v; }
 };
 Wajah wj = W_EKS[E_SENANG];
-Eks eks = E_SENANG;
-unsigned long eksMulai = 0, kedipMulai = 0, kedipBerikut = 2500, lirikBerikut = 0, diamMulai = 0;
-float lirikX = 0, sudutN = 0;
+Eks eks = E_SENANG, eksLama = E_SENANG;
+Pegas pOx = {0, 0, 0, 260, 13}, pOy = {0, 0, 0, 200, 11}, pSx = {1, 0, 1, 320, 10}, pSy = {1, 0, 1, 320, 10};
+Pegas pGx = {0, 0, 0, 520, 20}, pGy = {0, 0, 0, 520, 20}, pKm = {0, 0, 0, 120, 16};
+unsigned long eksMulai = 0, kedipMulai = 0, kedipBerikut = 2500, lihatBerikut = 0, diamMulai = 0, tLalu = 0;
+float lihatX = 0, lihatY = 0, sudutN = 0;
 int getarFase = 0;
+// pesan dari HP
+char pesanTeks[64] = "";
+unsigned long pesanMulai = 0, pesanLama = 0;
+bool pesanBaru = false;
 
-float dekati(float a, float b, float k) { return a + (b - a) * k; }
 float ke(float a, float b, float t) { return a + (b - a) * t; }
+float batas(float v, float a, float b) { return v < a ? a : v > b ? b : v; }
 
-// segi empat bebas (dipecah jadi 2 segitiga)
 void quad(Adafruit_SSD1306& o, float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, uint16_t c) {
   o.fillTriangle(x0, y0, x1, y1, x2, y2, c);
   o.fillTriangle(x0, y0, x2, y2, x3, y3, c);
@@ -57,11 +66,12 @@ void quad(Adafruit_SSD1306& o, float x0, float y0, float x1, float y1, float x2,
 void garisTebal(Adafruit_SSD1306& o, int x0, int y0, int x1, int y1, int t) {
   for (int i = 0; i < t; i++) o.drawLine(x0, y0 + i, x1, y1 + i, SSD1306_WHITE);
 }
-void busur(Adafruit_SSD1306& o, float cx, float cy, float r, int a0, int a1, int tebal) {   // sudut layar (y ke bawah)
-  for (int a = a0; a <= a1; a += 4) {
-    float rd = radians(a);
-    o.fillCircle(cx + r * cosf(rd), cy + r * sinf(rd), tebal / 2, SSD1306_WHITE);
-  }
+void busur(Adafruit_SSD1306& o, float cx, float cy, float r, int a0, int a1, int tebal) {
+  for (int a = a0; a <= a1; a += 4) { float rd = radians(a); o.fillCircle(cx + r * cosf(rd), cy + r * sinf(rd), tebal / 2, SSD1306_WHITE); }
+}
+void bintang(Adafruit_SSD1306& o, int x, int y, int r) {
+  o.fillTriangle(x, y - r, x + r / 3, y, x, y + r, SSD1306_WHITE); o.fillTriangle(x, y - r, x - r / 3, y, x, y + r, SSD1306_WHITE);
+  o.fillTriangle(x - r, y, x, y - r / 3, x + r, y, SSD1306_WHITE); o.fillTriangle(x - r, y, x, y + r / 3, x + r, y, SSD1306_WHITE);
 }
 void sudutBidik(Adafruit_SSD1306& o, int n) {
   if (n < 1) return;
@@ -83,11 +93,32 @@ void tandaGetar(Adafruit_SSD1306& o) {
     o.drawLine(123, y, 120, y + 3, SSD1306_WHITE); o.drawLine(120, y + 3, 123, y + 6, SSD1306_WHITE);
   }
 }
+// kedip realistis: menutup 70 ms, tertutup 30 ms, membuka 140 ms
+float nilaiKedip(unsigned long now) {
+  unsigned long d = now - kedipMulai;
+  if (d < 70) return d / 70.0f;
+  if (d < 100) return 1;
+  if (d < 240) return 1 - (d - 100) / 140.0f;
+  return 0;
+}
+int lebarPesan() { return strlen(pesanTeks) * 12; }
+bool pesanAktif(unsigned long now) {
+  if (!pesanTeks[0]) return false;
+  return now - pesanMulai < pesanLama;
+}
+void tampilPesan(const String& s) {           // dipanggil dari perintah "msg:"
+  int n = 0;
+  for (unsigned i = 0; i < s.length() && n < 60; i++) { char c = s[i]; if (c >= 32 && c <= 126) pesanTeks[n++] = c; }
+  pesanTeks[n] = 0;
+  if (!n) return;
+  pesanMulai = millis();
+  pesanLama = 900 + (unsigned long)((118 + lebarPesan()) / 55.0f * 1000) * 3 + 700;   // berjalan 3 kali
+  pesanBaru = true;
+}
 
-// memilih ekspresi dari keadaan radar
 Eks pilihEkspresi(unsigned long now, bool& getar, bool& kunci) {
   getar = false; kunci = false;
-  if (paksaEks >= 0 && now < paksaSampai) {       // dipilih dari web ("coba ekspresi")
+  if (paksaEks >= 0 && now < paksaSampai) {
     if (paksaEks == 7) { kunci = true; return E_MARAH; }
     if (paksaEks == 8) { getar = true; return E_MARAH; }
     return (Eks)constrain(paksaEks, 0, 6);
@@ -97,6 +128,7 @@ Eks pilihEkspresi(unsigned long now, bool& getar, bool& kunci) {
   if (st == S_KUNCI) { kunci = true; return E_MARAH; }
   if (now < alarmSampai) { getar = true; return E_MARAH; }
   if (jagaLacak) return E_MARAH;
+  if (pesanAktif(now)) return E_SANTAI;
   if (pintuBuka && now - pintuT < 3000) return E_KAGET;
   if (st == S_CARI) return E_CURIGA;
   if (st == S_DIAM) {
@@ -109,99 +141,151 @@ Eks pilihEkspresi(unsigned long now, bool& getar, bool& kunci) {
 }
 
 void gambarMata(unsigned long now) {
+  float dt = tLalu ? batas((now - tLalu) / 1000.0f, 0.005f, 0.08f) : 0.033f; tLalu = now;
   bool getar, kunci;
   Eks baru = pilihEkspresi(now, getar, kunci);
-  if (baru != eks) { eks = baru; eksMulai = now; }
-  eksNow = eks; eksFlag = getar ? 1 : kunci ? 2 : 0;
-  bool marah = (eks == E_MARAH);
-
-  // target bentuk + arah pandang
-  Wajah t = W_EKS[eks];
-  float rel = constrain((tAng - ang) * 1.2f, -10.0f, 10.0f);
-  if (now > lirikBerikut) {                       // lirikan acak biar hidup
-    lirikBerikut = now + 2000 + random(3000);
-    lirikX = random(4) == 0 ? random(-9, 10) : 0;
+  if (baru != eks) {
+    eksLama = eks; eks = baru; eksMulai = now;
+    if (eks == E_KAGET || (eksLama == E_KANTUK && eks != E_KANTUK)) { pSx.v = 1.35f; pSy.v = 1.4f; pOy.v = -6; }   // membesar memantul / terbangun
   }
-  if (eks == E_SANTAI) t.dx = (st == S_SAPU || st == S_REKAM) ? arah * 5 + lirikX * 0.5f : lirikX;
-  if (eks == E_MELIRIK) t.dx = rel;
-  if (marah && st == S_LACAK) t.dx = rel * 0.7f;
-  if (eks == E_CURIGA) t.dx = 5 + sinf(now / 600.0f) * 3;
+  bool marah = (eks == E_MARAH), pesan = pesanAktif(now) && !marah;
+  eksNow = eks; eksFlag = getar ? 1 : kunci ? 2 : pesan ? 3 : 0;
+  float ts = (now - eksMulai) / 1000.0f, tt = now / 1000.0f, napas = sinf(tt * 2.1f);
+  float rel = batas((tAng - ang) * 1.2f, -12, 12);
 
-  const float k = marah ? 0.32f : 0.25f;          // marah berubah sedikit lebih cepat (~0,4 dtk)
+  // bentuk dasar ekspresi (halus)
+  const Wajah& t = W_EKS[eks];
   float* a = (float*)&wj; const float* b = (const float*)&t;
-  for (int i = 0; i < 11; i++) a[i] = dekati(a[i], b[i], k);
-  sudutN = dekati(sudutN, marah ? (getar || kunci ? 10 : 8) : 0, 0.3f);
+  for (int i = 0; i < 10; i++) a[i] += (b[i] - a[i]) * (marah ? 0.3f : 0.25f);
+  sudutN += ((marah ? (getar || kunci ? 10 : 8) : 0) - sudutN) * 0.3f;
 
-  // kedip (tidak berkedip saat marah)
-  if (now > kedipBerikut) {
-    kedipBerikut = now + 2000 + random(4000);
-    if (!marah) kedipMulai = now;
-    if (random(5) == 0) kedipBerikut = now + 350;   // kadang kedip dua kali
+  // arah pandang acak saat santai
+  if (now > lihatBerikut) {
+    lihatBerikut = now + 1100 + random(2200);
+    const int8_t L[6][2] = {{-12, 0}, {10, -4}, {0, 0}, {12, 2}, {-8, -5}, {0, 0}};
+    int i = random(6); lihatX = L[i][0]; lihatY = L[i][1];
   }
-  float kedip = 0; unsigned long dk = now - kedipMulai;
-  if (dk < 160) kedip = 1 - fabsf(dk - 80.0f) / 80.0f;
-  if (eks == E_KANTUK) kedip = max(kedip, 0.1f + 0.1f * sinf(now / 450.0f));
+  // target pegas per ekspresi
+  pOx.t = 0; pOy.t = 0; pSx.t = 1; pSy.t = 1; pKm.t = pesan ? 1 : 0;
+  float gx = 0, gy = 0, pup = 1, symy = 0; int jx = 0, jy = 0; bool wink = false, menguap = false;
+  switch (eks) {
+    case E_SANTAI:
+      pSy.t = 1 + 0.04f * napas;
+      if (st == S_SAPU || st == S_REKAM) { pOx.t = arah * 6 + lihatX * 0.4f; pOy.t = lihatY * 0.5f + 0.8f * napas; }
+      else { pOx.t = lihatX; pOy.t = lihatY + 0.8f * napas; }
+      gx = pOx.t * 0.9f; gy = (pOy.t - 0.8f * napas) * 1.4f;
+      if (pesan) { pOx.t = 0; pOy.t = 2; gx = 0; gy = 6; }
+      break;
+    case E_MELIRIK: pOx.t = rel; gx = rel * 1.1f; break;
+    case E_CURIGA: pOx.t = 12 * sinf(ts * 2.4f); pOy.t = -1; gx = pOx.t * 1.1f; symy = 2 * sinf(ts * 6); break;
+    case E_KAGET: pup = 0.6f; symy = -3 * fabsf(sinf(ts * 9)) * max(0.0f, 1 - ts); break;
+    case E_KANTUK:
+      pOy.t = min(6.0f, ts * 3); gy = 4; symy = 2 * sinf(ts * 3);
+      menguap = fmodf(ts, 7.0f) > 0.4f && fmodf(ts, 7.0f) < 1.4f;
+      break;
+    case E_SENANG:
+      wink = ts > 0.25f; pOy.t = -6 * fabsf(sinf(ts * 7)) * max(0.0f, 1 - ts / 2.2f) - 1;
+      pSy.t = 1 + 0.08f * sinf(ts * 14); symy = ts * 5; gy = 4; break;
+    case E_MARAH:
+      if (ts > 0.5f) { jx = random(3) - 1; jy = random(3) - 1; pSy.t = 1 + 0.05f * sinf(ts * 18); }
+      if (st == S_LACAK || st == S_KUNCI) pOx.t = rel * 0.8f;
+      gx = pOx.t * 0.8f; gy = 2; break;
+  }
+  if (getar) jx = (getarFase++ % 2) ? 2 : -2;
+  pGx.t = gx; pGy.t = gy;
+  float ox = pOx.step(dt), oy = pOy.step(dt), sx = pSx.step(dt), sy = pSy.step(dt);
+  float gxv = pGx.step(dt), gyv = pGy.step(dt), k = batas(pKm.step(dt), 0, 1);
 
-  int goyang = 0;
-  if (getar) goyang = (getarFase++ % 2) ? 2 : -2;
-  bool wink = (eks == E_SENANG && now - eksMulai > 250);
+  // kedip: jeda acak 2-6 detik, kadang dua kali
+  if (now > kedipBerikut) {
+    if (!marah) kedipMulai = now;
+    kedipBerikut = now + 2000 + random(4000);
+    if (random(5) == 0) kedipBerikut = now + 260;
+  }
+  float kd = nilaiKedip(now);
+  if (eks == E_KANTUK) kd = max(kd, min(0.75f, 0.2f + ts * 0.2f) + 0.1f * sinf(tt * 2.2f));
   float A = wj.a;
 
   oMata.clearDisplay();
   for (int s = -1; s <= 1; s += 2) {
-    float cx = (s < 0 ? 36 : 92) + wj.dx + goyang;
-    float hh = max(3.0f, wj.h * (1 - kedip));
-    float y0 = wj.cy - hh / 2, y1 = wj.cy + hh / 2;
-    float lid = s < 0 ? wj.lidL : wj.lidR;
+    float cx = ke(s < 0 ? 36 : 92, 64 + s * 16, k) + ox + jx, cy = ke(wj.cy, 10, k) + oy + jy;
+    float w = wj.w * sx * ke(1, 0.42f, k), h = wj.h * sy * ke(1, 0.42f, k);
+    float lid = (s < 0 ? wj.lidL : wj.lidR) * ke(1, 0.4f, k);
+    float y0 = cy - h / 2, y1 = cy + h / 2;
     if (wink && s > 0) {
-      busur(oMata, cx, 38, 14, 200, 340, 5);
+      busur(oMata, cx, cy + 4, 14, 200, 340, 5);
     } else {
-      oMata.fillRoundRect(cx - wj.w / 2, y0, wj.w, hh, (int)min(7.0f, min(hh / 2, wj.w / 2)), SSD1306_WHITE);
-      if (lid > 0.5f) oMata.fillRect(cx - wj.w / 2 - 2, y0 - 2, wj.w + 4, lid + 2, SSD1306_BLACK);
-      if (A > 0.02f) {                                // potongan miring: mata menyipit menukik
-        float x0 = cx - wj.w / 2 - 5, x1 = cx + wj.w / 2 + 5;
-        float yt = ke(y0 - 2, 10, A), yi = ke(y0 - 2, 40, A);
+      oMata.fillRoundRect(cx - w / 2, y0, w, h, (int)max(1.0f, min(7.0f, min(h / 2, w / 2))), SSD1306_WHITE);
+      if (lid > 0.5f) oMata.fillRect(cx - w / 2 - 2, y0 - 2, w + 4, lid + 2, SSD1306_BLACK);
+      if (A > 0.02f) {
+        float x0 = cx - w / 2 - 5, x1 = cx + w / 2 + 5;
+        float yt = ke(y0 - 2, 10 + oy + jy, A), yi = ke(y0 - 2, 40 + oy + jy, A);
         if (s < 0) quad(oMata, x0, yt - 8, x1, yt - 8, x1, yi, x0, yt, SSD1306_BLACK);
         else       quad(oMata, x0, yt - 8, x1, yt - 8, x1, yt, x0, yi, SSD1306_BLACK);
         oMata.fillRect(x0, y1 - 7 * A, x1 - x0, 7 * A + 3, SSD1306_BLACK);
       }
-      if (A < 0.3f && lid < 0.5f && kedip < 0.3f) {   // kilau
-        float x1 = cx + wj.w / 2; oMata.fillRect(x1 - 10, y0 + 4, 6, 6, SSD1306_BLACK);
+      if (A < 0.3f && k < 0.5f) {                      // pupil ikut arah pandangan
+        float ps = max(4.0f, 7 * pup), mx = w / 2 - ps / 2 - 4, my = h / 2 - ps / 2 - 4;
+        float px = cx + batas(gxv, -mx, mx), py = cy + batas(gyv, -my, my);
+        oMata.fillRoundRect(px - ps / 2, py - ps / 2, ps, ps, 2, SSD1306_BLACK);
+        oMata.fillRect(px + ps / 2 - 3, py - ps / 2 + 1, 2, 2, SSD1306_WHITE);
+      }
+      if (kd > 0.01f) {                                 // kelopak atas turun, bawah naik sedikit
+        float ya = y0 - 3 + (h * 0.86f + 3) * kd, yb = y1 + 2 - (h * 0.14f + 2) * kd;
+        oMata.fillRect(cx - w / 2 - 3, y0 - 6, w + 6, ya - y0 + 6, SSD1306_BLACK);
+        oMata.fillRect(cx - w / 2 - 3, yb, w + 6, y1 + 4 - yb, SSD1306_BLACK);
+        if (kd > 0.85f) garisTebal(oMata, cx - w / 2 + 2, (ya + yb) / 2, cx + w / 2 - 2, (ya + yb) / 2, 2);
       }
     }
-    // alis
-    float bo = s < 0 ? wj.boL : wj.boR, bi = s < 0 ? wj.biL : wj.biR;
-    float th = 5 + 2 * A, boa = ke(bo, 8, A), bia = ke(bi, 24, A);
-    float xo = cx + s * (wj.w / 2 + 3), xi = cx - s * (wj.w / 2 + 1);
-    quad(oMata, xo, boa, xi, bia, xi, bia + th, xo, boa + th, SSD1306_WHITE);
+    if (k < 0.6f) {                                     // alis
+      float bo = s < 0 ? wj.boL : wj.boR, bi = s < 0 ? wj.biL : wj.biR;
+      float th = 5 + 2 * A, boa = ke(bo, 8, A) + oy + jy + 2 * kd, bia = ke(bi, 24, A) + oy + jy + 2 * kd;
+      float xo = cx + s * (w / 2 + 3), xi = cx - s * (w / 2 + 1);
+      quad(oMata, xo, boa, xi, bia, xi, bia + th, xo, boa + th, SSD1306_WHITE);
+    }
   }
 
-  // mulut & simbol (berganti setelah bentuk mata hampir selesai berubah)
-  bool siap = now - eksMulai > 150;
-  if (siap) switch (eks) {
-    case E_SANTAI:  garisTebal(oMata, 58, 55, 68, 55, 2); garisTebal(oMata, 68, 54, 71, 52, 2); break;
-    case E_MELIRIK: garisTebal(oMata, 52, 56, 62, 55, 2); break;
-    case E_CURIGA:  garisTebal(oMata, 58, 56, 70, 54, 2);
-                    oMata.setTextSize(2); oMata.setTextColor(SSD1306_WHITE); oMata.setCursor(115, 26); oMata.print('?'); break;
-    case E_KAGET:   oMata.drawCircle(64, 57, 4, SSD1306_WHITE); oMata.drawCircle(64, 57, 3, SSD1306_WHITE);
-                    oMata.setTextSize(2); oMata.setCursor(59, 0); oMata.print('!'); break;
-    case E_KANTUK:  garisTebal(oMata, 58, 56, 70, 56, 2);
-                    oMata.setTextSize(1); oMata.setCursor(108, 6); oMata.print('z'); oMata.setCursor(116, 0); oMata.print('Z'); break;
+  // mulut & simbol
+  int mx = ox, my = oy;
+  oMata.setTextColor(SSD1306_WHITE);
+  if (k < 0.3f && now - eksMulai > 120) switch (eks) {
+    case E_SANTAI:  garisTebal(oMata, 58 + mx, 55 + my, 68 + mx, 55 + my, 2); garisTebal(oMata, 68 + mx, 54 + my, 71 + mx, 52 + my, 2); break;
+    case E_MELIRIK: garisTebal(oMata, 52 + mx, 56 + my, 62 + mx, 55 + my, 2); break;
+    case E_CURIGA:  garisTebal(oMata, 58 + mx, 56 + my, 70 + mx, 54 + my, 2);
+                    oMata.setTextSize(2); oMata.setCursor(115, 26 + symy); oMata.print('?'); break;
+    case E_KAGET:   { int r = 3 + sy * 2; oMata.drawCircle(64 + mx, 57 + my, r, SSD1306_WHITE); oMata.drawCircle(64 + mx, 57 + my, r - 1, SSD1306_WHITE); }
+                    oMata.setTextSize(2); oMata.setCursor(59, symy); oMata.print('!'); break;
+    case E_KANTUK:
+      if (menguap) { oMata.fillCircle(64 + mx, 55 + my, 6, SSD1306_WHITE); oMata.fillCircle(64 + mx, 55 + my, 3, SSD1306_BLACK); }
+      else garisTebal(oMata, 58 + mx, 56 + my, 70 + mx, 56 + my, 2);
+      oMata.setTextSize(1); oMata.setCursor(106, 6 + symy); oMata.print('z'); oMata.setCursor(114, max(0.0f, 1 + symy * 1.3f)); oMata.print('Z'); break;
     case E_SENANG:
-      for (int y = 53; y <= 60; y++) {                // mulut nyengir (setengah elips)
+      for (int y = 53; y <= 60; y++) {
         float dy = (y - 53) / 7.0f; int hw = 10 * sqrtf(max(0.0f, 1 - dy * dy));
-        oMata.drawFastHLine(64 - hw, y, hw * 2 + 1, SSD1306_WHITE);
+        oMata.drawFastHLine(64 - hw + mx, y + my, hw * 2 + 1, SSD1306_WHITE);
       }
-      oMata.drawFastHLine(56, 53, 17, SSD1306_BLACK);
-      oMata.fillTriangle(118, 2, 125, 9, 118, 16, SSD1306_WHITE); oMata.fillTriangle(118, 2, 111, 9, 118, 16, SSD1306_WHITE);
-      oMata.fillRect(116, 6, 5, 7, SSD1306_BLACK); oMata.fillRect(117, 4, 3, 11, SSD1306_WHITE); oMata.fillRect(114, 8, 9, 3, SSD1306_WHITE);
+      oMata.drawFastHLine(56 + mx, 53 + my, 17, SSD1306_BLACK);
+      bintang(oMata, 118, 9, 4 + 3 * fabsf(sinf(symy))); bintang(oMata, 10, 10, 2 + 2 * fabsf(sinf(symy)));
       break;
     case E_MARAH:
-      if (A > 0.6f) { uratMarah(oMata, 64, 10); tandaGetar(oMata); }
+      if (A > 0.6f) { uratMarah(oMata, 64 + jx, 10 + jy); tandaGetar(oMata); }
       break;
   }
   sudutBidik(oMata, (int)sudutN);
-  oMata.invertDisplay(cfg.ok && kunci && ((now - eksMulai) / 300) % 2 == 0);   // MENGUNCI: berkedip terbalik
+
+  // pesan berjalan
+  if (k > 0.05f && pesanTeks[0]) {
+    int by = ke(64, 24, k);
+    float tp = (now - pesanMulai) / 1000.0f - 0.8f;
+    int lebar = 118 + lebarPesan();
+    int geser = tp > 0 ? (int)(tp * 55) % lebar : 0;
+    oMata.setTextSize(2); oMata.setTextWrap(false);
+    oMata.setCursor(123 - geser, by + 12); oMata.print(pesanTeks);
+    oMata.fillRect(0, by, 4, 40, SSD1306_BLACK); oMata.fillRect(124, by, 4, 40, SSD1306_BLACK);   // potong tepi
+    oMata.drawRoundRect(2, by, 124, 38, 6, SSD1306_WHITE);
+  }
+  if (pesanBaru) { pesanBaru = false; }
+  oMata.invertDisplay(cfg.ok && kunci && ((now - eksMulai) / 250) % 2 == 0);
   oMata.display();
 }
 

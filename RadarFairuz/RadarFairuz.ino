@@ -31,7 +31,7 @@
 #include "tipe.h"
 #include "halaman.h"
 
-#define VERSI "2.5"
+#define VERSI "2.6"
 
 // ================== PIN (rangkaian terpasang, jangan diubah) ==================
 const int PIN_TRIG   = 13;
@@ -163,6 +163,7 @@ unsigned long senangSampai = 0;    // mata OLED tersenyum saat HP tersambung
 volatile int eksNow = 5, eksFlag = 0;   // ekspresi mata saat ini (dikirim ke web)
 int paksaEks = -1;                 // ekspresi pilihan dari web ("coba ekspresi")
 unsigned long paksaSampai = 0;
+void tampilPesan(const String& s);   // di oled.h: pesan berjalan di layar mata
 
 // ================== BUZZER PASIF: NADA & MELODI ==================
 // {frekuensi awal, frekuensi akhir, lama ms}; frekuensi 0 = jeda; ms 0 = selesai
@@ -175,6 +176,7 @@ const Nada MEL_PINTU[]  = {{1319,1319,180},{0,0,40},{1047,1047,180},{0,0,40},{15
 const Nada MEL_KANTUK[] = {{1300,420,650},{0,0,120},{520,300,450},{0,0,0}};                                 // huaaam
 const Nada MEL_MARAH[]  = {{190,170,220},{0,0,40},{1400,3000,150},{3000,1400,150},{1400,3000,150},{3000,1400,150},
                            {1400,3000,150},{3000,1400,150},{1400,3000,150},{3000,1400,150},{0,0,0}};          // grrr + sirene
+const Nada MEL_PESAN[]  = {{2093,2093,70},{0,0,30},{2637,2637,70},{0,0,30},{3136,3520,140},{0,0,0}};      // pesan masuk
 const Nada MEL_KUNCI[]  = {{3000,3000,45},{0,0,30},{2200,2200,45},{0,0,30},{3000,3000,45},{0,0,30},{2200,2200,45},{0,0,30},
                            {3000,3000,45},{0,0,30},{2200,2200,45},{0,0,30},{3000,3000,45},{0,0,30},{2200,2200,45},{0,0,0}};
 const Nada* melodi = nullptr;
@@ -589,6 +591,12 @@ void perintah(const String& s) {
   else if (cmd == "peta") { String p = jsonPeta(); ws.broadcastTXT(p); }
   else if (cmd == "hist") { String h = jsonRiwayat(); ws.broadcastTXT(h); }
   else if (cmd == "man") setManual(arg.toInt());
+  else if (cmd == "msg") {                 // pesan ke layar mata
+    String m = arg.substring(0, 60);
+    tampilPesan(m); mainkan(MEL_PESAN); if (!cfg.bj) bip(60);
+    String j = String("{\"t\":\"msg\",\"m\":\"") + esc(m) + "\"}"; ws.broadcastTXT(j);
+    tambahLog("SYS", "Pesan: " + m.substring(0, 34));
+  }
   else if (cmd == "sapa") { senangSampai = millis() + 2500; paksaSampai = 0; mainkan(MEL_SENANG); }
   else if (cmd == "eks") {
     paksaEks = constrain(arg.toInt(), 0, 8); paksaSampai = millis() + 5000;
