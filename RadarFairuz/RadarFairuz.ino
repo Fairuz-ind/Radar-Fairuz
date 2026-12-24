@@ -10,7 +10,7 @@
 #include "tipe.h"
 #include "halaman.h"
 
-#define VERSI "3.7"
+#define VERSI "3.7.1"
 
 const int PIN_TRIG   = 13;
 const int PIN_ECHO   = 34;
@@ -348,7 +348,7 @@ bool bolehBunyi() { return cfg.bz && !bisu && !cfg.sy; }
 void bip(int ms) { if (bolehBunyi()) bipSampai = millis() + ms; }
 void alarm() { if (bolehBunyi()) alarmSampai = millis() + 900; mainkan(MEL_MARAH); }
 
-int ukur() {
+int ukur1() {
   static unsigned long tP;
   while (millis() - tP < 30) delay(1);
   for (unsigned long t0 = millis(); digitalRead(PIN_ECHO) && millis() - t0 < 40;) delay(1);
@@ -358,11 +358,20 @@ int ukur() {
   tP = millis();
   long dur = pulseIn(PIN_ECHO, HIGH, 30000);
   if (dur == 0) return -1;
-
   float v = (cfg.ks && !isnan(suhu)) ? (331.3f + 0.606f * suhu) / 10000.0f : 0.0343f;
   int cm = (int)(dur * v / 2.0f);
   if (cm < 2 || cm > cfg.jM) return -1;
   return cm;
+}
+
+int ukur() {
+  static int akhir = -1;
+  int d = ukur1();
+  if (d > 0 && (akhir < 0 || (d < akhir - 30 && d < akhir * 0.6f))) {
+    int d2 = ukur1();
+    if (d2 < 0 || abs(d2 - d) > max(8, d / 5)) d = d2;
+  }
+  return akhir = d;
 }
 
 int ukurStabil() {
