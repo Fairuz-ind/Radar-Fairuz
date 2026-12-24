@@ -1,25 +1,3 @@
-/*
-  ==========================================================
-   RADAR FAIRUZ v2.0  -  ESP32  (tampilan Liquid Glass)
-   Fairuz Enterprise | _fyruz1
-  ==========================================================
-   Mode   : SAPU (menyapu), LACAK (ikuti objek bergerak),
-            JAGA (diam, bangun saat PIR mendeteksi orang), MANUAL
-   Baru v2: tampilan liquid glass, peta ruangan, zona pintu & zona
-            diabaikan, deteksi pintu dibuka, riwayat 24 jam,
-            jadwal jaga otomatis, buzzer senyap, simpan otomatis.
-   Kendali: HP (http://radar.fairuz) + remot IR
-   Semua pengaturan diatur dari HP dan tersimpan di ESP32.
-
-   Library (Library Manager):
-   - ESP32Servo          oleh Kevin Harrington
-   - WebSockets          oleh Markus Sattler
-   - IRremote            oleh Armin Joachimsmeyer (versi 4.4 ke atas)
-   Bawaan ESP32: WiFi, WebServer, DNSServer, ESPmDNS, Preferences
-   DHT11 dibaca langsung tanpa library.
-  ==========================================================
-*/
-
 #include <WiFi.h>
 #include <WebServer.h>
 #include <WebSocketsServer.h>
@@ -32,59 +10,56 @@
 #include "tipe.h"
 #include "halaman.h"
 
-#define VERSI "3.6"
+#define VERSI "3.7"
 
-// ================== PIN (rangkaian terpasang, jangan diubah) ==================
 const int PIN_TRIG   = 13;
-const int PIN_ECHO   = 34;   // lewat pembagi tegangan R1-R2
+const int PIN_ECHO   = 34;
 const int PIN_SERVO  = 12;
 const int PIN_MERAH  = 25;
 const int PIN_KUNING = 26;
 const int PIN_HIJAU  = 27;
-const int PIN_BUZZER = 14;   // modul low level trigger
+const int PIN_BUZZER = 14;
 const int PIN_PIR    = 33;
 const int PIN_LASER  = 4;
 const int PIN_DHT    = 32;
 const int PIN_IR     = 19;
 
-const unsigned long PEMANASAN_PIR = 60000;  // PIR butuh +-1 menit setelah menyala
+const unsigned long PEMANASAN_PIR = 60000;
 const IPAddress IP_AP(192, 168, 4, 1);
 
-// ================== PENGATURAN (semua bisa diubah dari HP) ==================
 struct Cfg {
   int ver;
-  int jB, jW, jM, kp, ks, ka, lk;        // deteksi
-  int sMin, sMax, sp, jd, of, bl;        // servo
-  int lg, ki, wh, bt, wd, ab;            // lacak
-  int pa, cm, pr, aj;                    // jaga / PIR
-  int la, bz, al, lz, sh, br;            // lampu & suara
-  int ia, dh;                            // remot IR, DHT
-  int ir[21];                            // kode tombol remot untuk 21 aksi
-  // ---- baru di v2 ----
-  int zp, zpA, zpB, zpD;                 // zona pintu: aktif, sudut awal, sudut akhir, perubahan jarak (cm)
-  int zi, ziA, ziB;                      // zona diabaikan: aktif, sudut awal, sudut akhir
-  int jo, j1, j2;                        // jadwal jaga otomatis: aktif, mulai & selesai (menit dari 00:00)
-  int sy;                                // buzzer senyap (hanya peringatan di HP)
-  // ---- baru di v2.3 ----
-  int om, ob, ot, ok;                    // mata OLED: nyala, kecerahan (%), detik sebelum mengantuk, kedip saat mengunci
-  // ---- baru di v2.4 ----
-  int bj;                                // jenis buzzer: 0 aktif, 1 pasif (bisa nada & melodi)
-  // ---- baru di v2.9 ----
-  int rs, rp;                            // rekam peta: sampel per sudut, jumlah putaran (1-2)
-  // ---- baru di v3.3 ----
-  int tb, sj, hr, pm;                    // fitur: hitung mundur Tahun Baru, sapaan sesuai jam, mode horor, mode pameran
+  int jB, jW, jM, kp, ks, ka, lk;
+  int sMin, sMax, sp, jd, of, bl;
+  int lg, ki, wh, bt, wd, ab;
+  int pa, cm, pr, aj;
+  int la, bz, al, lz, sh, br;
+  int ia, dh;
+  int ir[21];
+
+  int zp, zpA, zpB, zpD;
+  int zi, ziA, ziB;
+  int jo, j1, j2;
+  int sy;
+
+  int om, ob, ot, ok;
+
+  int bj;
+
+  int rs, rp;
+
+  int tb, sj, hr, pm;
 };
 const int CFG_VER = 9;
-const size_t CFG_V8_LEN = offsetof(Cfg, tb);   // ukuran pengaturan versi 2.9-3.2
-const size_t CFG_V7_LEN = offsetof(Cfg, rs);   // ukuran pengaturan versi 2.4-2.8
-const size_t CFG_V6_LEN = offsetof(Cfg, bj);   // ukuran pengaturan versi 2.3
-const size_t CFG_V5_LEN = offsetof(Cfg, om);   // ukuran pengaturan versi 2.0-2.2
-const size_t CFG_V4_LEN = offsetof(Cfg, zp);   // ukuran pengaturan versi 1.0
+const size_t CFG_V8_LEN = offsetof(Cfg, tb);
+const size_t CFG_V7_LEN = offsetof(Cfg, rs);
+const size_t CFG_V6_LEN = offsetof(Cfg, bj);
+const size_t CFG_V5_LEN = offsetof(Cfg, om);
+const size_t CFG_V4_LEN = offsetof(Cfg, zp);
 Cfg cfg;
-String sSsid, sPass, sHost;      // yang tersimpan
-String runSsid, runPass, runHost; // yang sedang dipakai
+String sSsid, sPass, sHost;
+String runSsid, runPass, runHost;
 
-// Kode bawaan remot 21 tombol (NEC)
 const int IR_BAWAAN[21] = {0x45,0x46,0x47,0x44,0x40,0x43,0x07,0x15,0x09,0x19,0x0D,
                            0x16,0x0C,0x18,0x5E,0x08,0x1C,0x5A,0x42,0x52,0x4A};
 
@@ -128,14 +103,12 @@ void bawaanCfg() {
   bawaanV23();
 }
 
-// ================== OBJEK ==================
 Servo servo;
 WebServer server(80);
 WebSocketsServer ws(81);
 DNSServer dns;
 Preferences prefs;
 
-// ================== STATUS ==================
 Mode mode = M_SAPU;
 St st = S_REKAM;
 bool manual = false;
@@ -146,12 +119,12 @@ int arah = 1;
 int jarak = -1;
 unsigned long tAksi = 0;
 
-int16_t bg[181];          // peta latar: -2 = belum tahu, -1 = kosong, >0 = jarak (cm)
+int16_t bg[181];
 uint8_t bgMiss[181], bgHit[181];
-// rekam peta teliti
+
 int rekBuf[15], rekA[181];
 uint8_t rekK[181], rekN = 0, rekPass = 0, rekFase = 0;
-int rekPersen = -1;                   // kemajuan rekam (0-100), -1 = tidak merekam
+int rekPersen = -1;
 bool bgSiap = false;
 
 unsigned long kunciMulai = 0, abaikanSampai = 0, cariMulai = 0;
@@ -165,39 +138,36 @@ bool laserPaksa = false, bisu = false, laserNyala = false;
 unsigned long bipSampai = 0, alarmSampai = 0, kilatLaser = 0, restartPada = 0;
 int ajari = -1;
 
-int pirStat = 3;  // 0 aman, 1 gerak, 2 pemanasan, 3 nonaktif
+int pirStat = 3;
 bool pirLama = false;
 unsigned long pirLogT = 0;
 
-volatile bool hpPutus = false;   // ada HP yang keluar dari WiFi
-unsigned long simpanPada = 0;      // simpan otomatis beberapa detik setelah pengaturan diubah
-unsigned long senangSampai = 0;    // mata OLED tersenyum saat HP tersambung
-uint8_t videoBuf[1024];            // satu bingkai video 128x64 (format halaman SSD1306) dari HP
-volatile unsigned long videoT = 0; // kapan bingkai terakhir datang
+volatile bool hpPutus = false;
+unsigned long simpanPada = 0;
+unsigned long senangSampai = 0;
+uint8_t videoBuf[1024];
+volatile unsigned long videoT = 0;
 volatile bool videoBaru = false;
-volatile int eksNow = 5, eksFlag = 0;   // ekspresi mata saat ini (dikirim ke web)
-int paksaEks = -1;                 // ekspresi pilihan dari web ("coba ekspresi")
+volatile int eksNow = 5, eksFlag = 0;
+int paksaEks = -1;
 unsigned long paksaSampai = 0;
-void tampilPesan(const String& s);   // di oled.h: pesan berjalan di layar mata
-// fitur tambahan (isinya di fitur.h)
+void tampilPesan(const String& s);
+
 extern bool ikutAktif; extern int laguMain; extern unsigned long retasMulai; extern volatile int fiturLayar;
 int laguFrek(unsigned long now); void mainLagu(int i); void urusTangan(unsigned long now); void setIkut(bool on);
 int laguFrekTerakhir = 0;
 extern char judulBuat[]; void terimaLaguku(const String& a); void muatLaguku();
 
-// ================== BUZZER PASIF: NADA & MELODI ==================
-// {frekuensi awal, frekuensi akhir, lama ms}; frekuensi 0 = jeda; ms 0 = selesai
-// gaya robot: nada meluncur naik-turun supaya terdengar "berbicara"
 const Nada MEL_NYALA[]  = {{400,2000,220},{0,0,40},{1047,1047,70},{1319,1319,70},{1568,1568,70},{2093,2093,90},{2093,3200,120},{0,0,0}};
-const Nada MEL_SENANG[] = {{1500,2600,60},{0,0,35},{2600,1800,60},{0,0,35},{1800,3300,130},{0,0,0}};      // bi-bu-biip!
-const Nada MEL_CURIGA[] = {{620,700,170},{0,0,50},{700,1400,240},{0,0,0}};                                  // hmm... hm?
-const Nada MEL_KAGET[]  = {{900,3600,110},{0,0,30},{3600,3600,50},{0,0,30},{3600,3600,70},{0,0,0}};         // fwiip!
-const Nada MEL_PINTU[]  = {{1319,1319,180},{0,0,40},{1047,1047,180},{0,0,40},{1568,1568,320},{0,0,0}};      // bel 3 nada
-const Nada MEL_KANTUK[] = {{1300,420,650},{0,0,120},{520,300,450},{0,0,0}};                                 // huaaam
+const Nada MEL_SENANG[] = {{1500,2600,60},{0,0,35},{2600,1800,60},{0,0,35},{1800,3300,130},{0,0,0}};
+const Nada MEL_CURIGA[] = {{620,700,170},{0,0,50},{700,1400,240},{0,0,0}};
+const Nada MEL_KAGET[]  = {{900,3600,110},{0,0,30},{3600,3600,50},{0,0,30},{3600,3600,70},{0,0,0}};
+const Nada MEL_PINTU[]  = {{1319,1319,180},{0,0,40},{1047,1047,180},{0,0,40},{1568,1568,320},{0,0,0}};
+const Nada MEL_KANTUK[] = {{1300,420,650},{0,0,120},{520,300,450},{0,0,0}};
 const Nada MEL_MARAH[]  = {{190,170,220},{0,0,40},{1400,3000,150},{3000,1400,150},{1400,3000,150},{3000,1400,150},
-                           {1400,3000,150},{3000,1400,150},{1400,3000,150},{3000,1400,150},{0,0,0}};          // grrr + sirene
-const Nada MEL_PESAN[]  = {{2093,2093,70},{0,0,30},{2637,2637,70},{0,0,30},{3136,3520,140},{0,0,0}};      // pesan masuk
-const Nada MEL_HOROR[]  = {{220,180,420},{0,0,90},{233,196,520},{0,0,80},{150,110,800},{0,0,0}};      // suara horor
+                           {1400,3000,150},{3000,1400,150},{1400,3000,150},{3000,1400,150},{0,0,0}};
+const Nada MEL_PESAN[]  = {{2093,2093,70},{0,0,30},{2637,2637,70},{0,0,30},{3136,3520,140},{0,0,0}};
+const Nada MEL_HOROR[]  = {{220,180,420},{0,0,90},{233,196,520},{0,0,80},{150,110,800},{0,0,0}};
 const Nada MEL_RETAS[]  = {{3200,3200,40},{0,0,25},{1800,1800,40},{0,0,25},{2600,2600,40},{0,0,25},{900,4000,250},{0,0,60},{4000,400,500},{0,0,0}};
 const Nada MEL_KUNCI[]  = {{3000,3000,45},{0,0,30},{2200,2200,45},{0,0,30},{3000,3000,45},{0,0,30},{2200,2200,45},{0,0,30},
                            {3000,3000,45},{0,0,30},{2200,2200,45},{0,0,30},{3000,3000,45},{0,0,30},{2200,2200,45},{0,0,0}};
@@ -209,14 +179,14 @@ bool nadaNempel = false;
 int nadaF = -1;
 bool bolehBunyi();
 void mainkan(const Nada* m) { if (cfg.bj && bolehBunyi()) { melodi = m; melI = 0; melT = 0; } }
-void nada(int f) {                        // f = 0 -> diam
+void nada(int f) {
   if (!nadaNempel) { nadaPwm.attachPin(PIN_BUZZER, 2000, 10); nadaNempel = true; nadaF = -1; }
-  if (f == nadaF || (f > 0 && nadaF > 0 && abs(f - nadaF) < 8)) return;   // hemat: abaikan beda frekuensi kecil
+  if (f == nadaF || (f > 0 && nadaF > 0 && abs(f - nadaF) < 8)) return;
   nadaF = f;
   if (f > 0) nadaPwm.writeTone(f);
-  else nadaPwm.write(cfg.al ? 1023 : 0);  // diam: tahan di level "mati" (HIGH untuk modul low-trigger)
+  else nadaPwm.write(cfg.al ? 1023 : 0);
 }
-void lepasNada() {                        // kembali ke buzzer aktif
+void lepasNada() {
   if (!nadaNempel) return;
   nadaPwm.detachPin(PIN_BUZZER); nadaNempel = false;
   pinMode(PIN_BUZZER, OUTPUT); digitalWrite(PIN_BUZZER, cfg.al ? HIGH : LOW);
@@ -224,55 +194,50 @@ void lepasNada() {                        // kembali ke buzzer aktif
 void bunyiPasif(unsigned long now, bool b, int dj) {
   if (!bolehBunyi()) { melodi = nullptr; nada(0); return; }
   if (melodi) {
-    if (now >= melT) {                    // nada berikutnya
+    if (now >= melT) {
       if (melodi[melI].ms == 0) melodi = nullptr;
       else { melMulai = now; melT = now + melodi[melI].ms; melI++; }
     }
     if (melodi) {
       const Nada& n = melodi[melI - 1];
       float t = constrain((now - melMulai) / (float)n.ms, 0.0f, 1.0f);
-      nada(n.f1 == 0 ? 0 : (int)(n.f1 + ((int)n.f2 - (int)n.f1) * t));   // nada meluncur
+      nada(n.f1 == 0 ? 0 : (int)(n.f1 + ((int)n.f2 - (int)n.f1) * t));
       return;
     }
   }
-  if (now < alarmSampai) {                // sirene cepat "wiu-wiu"
+  if (now < alarmSampai) {
     float ph = ((alarmSampai - now) % 300) / 300.0f;
     nada(1400 + (int)(1600 * (ph < 0.5f ? ph * 2 : (1 - ph) * 2)));
     return;
   }
-  if (now < bipSampai) { nada(3800); return; }   // bip / tik tombol
-  if (b) {                                // makin dekat, makin tinggi
+  if (now < bipSampai) { nada(3800); return; }
+  if (b) {
     int jb = max(cfg.jB, 2);
     nada(map(constrain(dj > 0 ? dj : jb, 1, jb), 1, jb, 3500, 1800));
   } else nada(0);
 }
 
-// jam: diambil dari HP setiap kali tersambung (ESP32 tidak punya jam sendiri)
-long jamDasar = -1;                // detik lokal saat millis() = 0
+long jamDasar = -1;
 bool jamTahu() { return jamDasar >= 0; }
 long detikSekarang() { return jamDasar + (long)(millis() / 1000); }
 int menitHari() { return (int)((detikSekarang() % 86400L) / 60); }
 int jamKe() { return menitHari() / 60; }
 long hariKe() { return detikSekarang() / 86400L; }
 
-// riwayat 24 jam
 uint16_t jamCnt[24];
 int16_t jamSuhu[24];
 long hariRiwayat = -1;
 bool riwayatBerubah = false;
 
-// zona pintu
-int16_t refPintu[91];              // jarak normal di zona pintu (direkam bersama peta latar)
+int16_t refPintu[91];
 bool pintuBuka = false;
 uint8_t pintuHit = 0, pintuOk = 0;
 unsigned long pintuT = 0;
 
-// jadwal
 bool dalamJadwal = false;
 float suhu = NAN, lembap = NAN;
 unsigned long dhtT = 0, tKirim = 0;
 
-// ================== LOG ==================
 Log logs[30];
 int logN = 0, logHead = 0;
 
@@ -303,7 +268,6 @@ void tambahLog(const char* k, const String& m) {
   Serial.printf("[%s] %s\n", k, m.c_str());
 }
 
-// ================== SIMPAN / MUAT ==================
 void muat() {
   bawaanCfg();
   sSsid = "RADAR-FAIRUZ"; sPass = "fairuz123"; sHost = "radar.fairuz";
@@ -313,23 +277,23 @@ void muat() {
     Cfg t;
     prefs.getBytes("cfg", &t, sizeof(t));
     if (t.ver == CFG_VER) cfg = t;
-  } else if (n == CFG_V4_LEN) {          // pengaturan dari versi 1.0: dipakai lagi, ditambah yang baru
+  } else if (n == CFG_V4_LEN) {
     Cfg t;
     prefs.getBytes("cfg", &t, CFG_V4_LEN);
     if (t.ver == 4) { memcpy(&cfg, &t, CFG_V4_LEN); cfg.ver = CFG_VER; bawaanV2(); bawaanV23(); }
-  } else if (n == CFG_V5_LEN) {          // pengaturan dari versi 2.0-2.2
+  } else if (n == CFG_V5_LEN) {
     Cfg t;
     prefs.getBytes("cfg", &t, CFG_V5_LEN);
     if (t.ver == 5) { memcpy(&cfg, &t, CFG_V5_LEN); cfg.ver = CFG_VER; bawaanV23(); }
-  } else if (n == CFG_V6_LEN) {          // pengaturan dari versi 2.3
+  } else if (n == CFG_V6_LEN) {
     Cfg t;
     prefs.getBytes("cfg", &t, CFG_V6_LEN);
     if (t.ver == 6) { memcpy(&cfg, &t, CFG_V6_LEN); cfg.ver = CFG_VER; cfg.bj = 0; cfg.rs = 9; cfg.rp = 2; }
-  } else if (n == CFG_V7_LEN) {          // pengaturan dari versi 2.4-2.8
+  } else if (n == CFG_V7_LEN) {
     Cfg t;
     prefs.getBytes("cfg", &t, CFG_V7_LEN);
     if (t.ver == 7) { memcpy(&cfg, &t, CFG_V7_LEN); cfg.ver = CFG_VER; cfg.rs = 9; cfg.rp = 2; cfg.tb = 1; cfg.sj = 1; cfg.hr = 0; cfg.pm = 0; }
-  } else if (n == CFG_V8_LEN) {          // pengaturan dari versi 2.9-3.2
+  } else if (n == CFG_V8_LEN) {
     Cfg t;
     prefs.getBytes("cfg", &t, CFG_V8_LEN);
     if (t.ver == 8) { memcpy(&cfg, &t, CFG_V8_LEN); cfg.ver = CFG_VER; cfg.tb = 1; cfg.sj = 1; cfg.hr = 0; cfg.pm = 0; }
@@ -373,7 +337,6 @@ String jsonCfg() {
 
 void kirimCfg() { String c = jsonCfg(); ws.broadcastTXT(c); }
 
-// ================== ALAT BANTU ==================
 int idx(float a) { return constrain((int)lround(a), 0, 180); }
 
 void tulisServo(float a) {
@@ -386,23 +349,25 @@ void bip(int ms) { if (bolehBunyi()) bipSampai = millis() + ms; }
 void alarm() { if (bolehBunyi()) alarmSampai = millis() + 900; mainkan(MEL_MARAH); }
 
 int ukur() {
+  static unsigned long tP;
+  while (millis() - tP < 30) delay(1);
+  for (unsigned long t0 = millis(); digitalRead(PIN_ECHO) && millis() - t0 < 40;) delay(1);
   digitalWrite(PIN_TRIG, LOW);  delayMicroseconds(2);
   digitalWrite(PIN_TRIG, HIGH); delayMicroseconds(10);
   digitalWrite(PIN_TRIG, LOW);
-  unsigned long batas = (unsigned long)cfg.jM * 60 + 600;
-  long dur = pulseIn(PIN_ECHO, HIGH, batas);
+  tP = millis();
+  long dur = pulseIn(PIN_ECHO, HIGH, 30000);
   if (dur == 0) return -1;
-  // kecepatan suara (cm/us), dikoreksi suhu bila DHT11 aktif
+
   float v = (cfg.ks && !isnan(suhu)) ? (331.3f + 0.606f * suhu) / 10000.0f : 0.0343f;
   int cm = (int)(dur * v / 2.0f);
   if (cm < 2 || cm > cfg.jM) return -1;
   return cm;
 }
 
-// ukur 3 kali, ambil nilai tengah (median): buang pantulan nyasar
 int ukurStabil() {
   int v[3]; int n = 0;
-  for (int k = 0; k < 3; k++) { int d = ukur(); if (d > 0) v[n++] = d; delay(6); }
+  for (int k = 0; k < 3; k++) { int d = ukur(); if (d > 0) v[n++] = d; }
   if (n == 0) return -1;
   if (n == 1) return v[0];
   if (n == 2) return (v[0] + v[1]) / 2;
@@ -419,7 +384,6 @@ int bgAt(int i) {
   return -2;
 }
 
-// apakah jarak d di sudut i berbeda dari peta latar (= objek baru / bergerak)
 bool diZonaAbaikan(int i) {
   if (!cfg.zi) return false;
   int a = min(cfg.ziA, cfg.ziB), b = max(cfg.ziA, cfg.ziB);
@@ -440,9 +404,9 @@ void belajar(float a, int d) {
   if (d > 0) {
     bgMiss[i] = 0;
     if (bg[i] <= 0) bg[i] = d;
-    else if (abs(d - bg[i]) <= max(8, bg[i] * 8 / 100)) bg[i] = (bg[i] * 7 + d) / 8;   // hanya bacaan yang cocok, pelan-pelan
+    else if (abs(d - bg[i]) <= max(8, bg[i] * 8 / 100)) bg[i] = (bg[i] * 7 + d) / 8;
 
-  } else if (++bgMiss[i] >= 8) {         // butuh banyak kali kosong berturut-turut
+  } else if (++bgMiss[i] >= 8) {
     bgMiss[i] = 8;
     bg[i] = -1;
   }
@@ -461,7 +425,6 @@ void langkah() {
 
 const char* namaMode(int m) { return m == 0 ? "SAPU" : m == 1 ? "LACAK" : "JAGA"; }
 
-// ---------- riwayat 24 jam ----------
 void cekHari() {
   if (!jamTahu()) return;
   long h = hariKe();
@@ -491,7 +454,6 @@ String jsonPeta() {
   return s;
 }
 
-// ---------- zona pintu ----------
 bool diZonaPintu(int i) {
   int a = min(cfg.zpA, cfg.zpB), b = max(cfg.zpA, cfg.zpB);
   return cfg.zp && i >= a && i <= b && i <= 90;
@@ -499,7 +461,7 @@ bool diZonaPintu(int i) {
 void simpanRefPintu() {
   for (int i = 0; i <= 90; i++) refPintu[i] = bg[i];
 }
-// dipanggil setiap ada hasil ukur: jarak di zona pintu jauh lebih dekat dari biasanya = daun pintu terbuka
+
 void cekPintu(float a, int d, unsigned long now) {
   int i = idx(a);
   if (!bgSiap || !diZonaPintu(i)) return;
@@ -528,21 +490,20 @@ St dasar() {
 
 void keDiam() { st = S_DIAM; ang = cfg.pr; tulisServo(ang); tAksi = millis() + 300; }
 
-// dari banyak sampel, cari kelompok jarak yang paling sering muncul (paling stabil), ambil nilai tengahnya
 int nilaiStabil(int* v, int n, uint8_t& kuat) {
   int ok[15], m = 0;
   for (int i = 0; i < n; i++) if (v[i] > 0) ok[m++] = v[i];
-  if (m * 2 < n) { kuat = n - m; return -1; }          // kebanyakan tidak ada pantulan
+  if (m * 2 < n) { kuat = n - m; return -1; }
   for (int i = 1; i < m; i++) { int x = ok[i], j = i - 1; while (j >= 0 && ok[j] > x) { ok[j + 1] = ok[j]; j--; } ok[j + 1] = x; }
   int bestI = 0, bestJ = 0;
-  for (int i = 0, j = 0; i < m; i++) {                 // jendela geser: rentang selebar toleransi
+  for (int i = 0, j = 0; i < m; i++) {
     while (ok[i] - ok[j] > max(3, ok[j] * 3 / 100)) j++;
     if (i - j > bestI - bestJ) { bestI = i; bestJ = j; }
   }
   kuat = bestI - bestJ + 1;
   return ok[(bestI + bestJ) / 2];
 }
-void gabungRekam(int i, int v, uint8_t k) {          // gabungkan putaran pergi & pulang
+void gabungRekam(int i, int v, uint8_t k) {
   int a = rekA[i]; uint8_t ka = rekK[i];
   if (a > 0 && v > 0) bg[i] = abs(a - v) <= max(5, a * 5 / 100) ? (a * ka + v * k) / (ka + k) : (ka >= k ? a : v);
   else bg[i] = a > 0 ? a : (v > 0 ? v : -1);
@@ -565,7 +526,7 @@ void mulaiRekam() {
 void setMode(int m) {
   mode = (Mode)constrain(m, 0, 2);
   manual = false;
-  if (st == S_REKAM) return;          // selesaikan rekam dulu
+  if (st == S_REKAM) return;
   st = dasar();
   if (st == S_DIAM) keDiam();
   tambahLog("SYS", String("Mode ") + namaMode(mode));
@@ -574,8 +535,8 @@ void setMode(int m) {
 void setManual(int a) {
   manual = true;
   manAng = constrain(a, 0, 180);
-  if (st == S_MANUAL) { ang = manAng; tulisServo(ang); }   // langsung gerak, tidak menunggu giliran
-  if (st == S_REKAM) { bgSiap = true; rekPersen = -1;   // rekam dihentikan, peta parsial tetap dipakai
+  if (st == S_MANUAL) { ang = manAng; tulisServo(ang); }
+  if (st == S_REKAM) { bgSiap = true; rekPersen = -1;
     for (int j = 0; j <= 180; j++) if (bg[j] == -2 && rekA[j] != -1) bg[j] = rekA[j]; }
   st = S_MANUAL;
 }
@@ -639,7 +600,6 @@ void aksi(int i) {
   }
 }
 
-// ================== PERINTAH DARI HP ==================
 void perintah(const String& s) {
   int c = s.indexOf(':');
   String cmd = c < 0 ? s : s.substring(0, c);
@@ -647,7 +607,7 @@ void perintah(const String& s) {
 
   if ((cmd == "mode" || cmd == "man") && ikutAktif) setIkut(false);
   if (cmd == "mode") setMode(arg.toInt());
-  else if (cmd == "time") {               // jam dari HP: detik waktu lokal
+  else if (cmd == "time") {
     long t = arg.toInt();
     if (t > 1600000000L) {
       bool baru = !jamTahu();
@@ -660,22 +620,22 @@ void perintah(const String& s) {
   else if (cmd == "peta") { String p = jsonPeta(); ws.broadcastTXT(p); }
   else if (cmd == "hist") { String h = jsonRiwayat(); ws.broadcastTXT(h); }
   else if (cmd == "man") setManual(arg.toInt());
-  else if (cmd == "msg") {                 // pesan ke layar mata
+  else if (cmd == "msg") {
     String m = arg.substring(0, 60);
     tampilPesan(m); mainkan(MEL_PESAN); if (!cfg.bj) bip(60);
     String j = String("{\"t\":\"msg\",\"m\":\"") + esc(m) + "\"}"; ws.broadcastTXT(j);
     tambahLog("SYS", "Pesan: " + m.substring(0, 34));
   }
-  else if (cmd == "vstop") { videoT = 0; }   // video dihentikan dari HP
+  else if (cmd == "vstop") { videoT = 0; }
   else if (cmd == "retas") { retasMulai = millis(); mainkan(MEL_RETAS); tambahLog("SYS", "Layar diretas! (iseng)"); }
   else if (cmd == "lagu") { int i = arg.toInt(); mainLagu(i); melodi = nullptr; if (i >= 0) tambahLog("SYS", String("Memutar lagu ") + (i + 1)); }
   else if (cmd == "ikut") setIkut(arg.toInt() != 0);
-  else if (cmd == "lagukirim") { terimaLaguku(arg); mainLagu(100); }   // lagu buatan sendiri dari web
+  else if (cmd == "lagukirim") { terimaLaguku(arg); mainLagu(100); }
   else if (cmd == "sapa") { senangSampai = millis() + 2500; paksaSampai = 0; mainkan(MEL_SENANG); }
   else if (cmd == "eks") {
     paksaEks = constrain(arg.toInt(), 0, 8); paksaSampai = millis() + 5000;
     const Nada* m[] = {nullptr, nullptr, MEL_CURIGA, MEL_KAGET, MEL_KANTUK, MEL_SENANG, MEL_MARAH, MEL_KUNCI, MEL_MARAH};
-    if (m[paksaEks]) mainkan(m[paksaEks]);                  // suara ikut ekspresi
+    if (m[paksaEks]) mainkan(m[paksaEks]);
   }
   else if (cmd == "mark") tandai();
   else if (cmd == "laser") laserPaksa = !laserPaksa;
@@ -720,7 +680,7 @@ void wsEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t len) {
     }
     return;
   }
-  if (type == WStype_BIN) {               // bingkai video dari HP: 1024 byte
+  if (type == WStype_BIN) {
     if (len == 1024) { memcpy(videoBuf, payload, 1024); videoT = millis(); videoBaru = true; }
     return;
   }
@@ -730,12 +690,11 @@ void wsEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t len) {
   perintah(s);
 }
 
-// ================== HALAMAN WEB ==================
 void halaman() {
   String h = server.hostHeader();
   h.toLowerCase();
   bool ok = h.length() == 0 || h == runHost || h == WiFi.softAPIP().toString() || h == labelHost() + ".local";
-  if (!ok) {  // captive portal: arahkan semua alamat lain ke radar.fairuz
+  if (!ok) {
     server.sendHeader("Location", "http://" + runHost + "/", true);
     server.send(302, "text/plain", "");
     return;
@@ -745,12 +704,8 @@ void halaman() {
   server.send_P(200, "text/html", (const char*)HALAMAN_GZ, HALAMAN_GZ_LEN);
 }
 
-// ================== SENSOR & REMOT ==================
-// Dipanggil otomatis begitu penerima IR selesai menangkap sesuatu.
-// Kedipan gangguan cahaya (pendek) langsung dibuang supaya penerima
-// selalu siap menangkap awal sinyal remot berikutnya.
 void IRAM_ATTR irSelesai() {
-  if (IrReceiver.irparams.rawlen < 3 || IrReceiver.irparams.rawbuf[1] < 40) {   // < 2 ms = bukan sinyal remot
+  if (IrReceiver.irparams.rawlen < 3 || IrReceiver.irparams.rawbuf[1] < 40) {
     IrReceiver.irparams.StateForISR = IR_REC_STATE_IDLE;
   }
 }
@@ -759,12 +714,12 @@ void bacaIR() {
   if (!IrReceiver.decode()) return;
   IRData& r = IrReceiver.decodedIRData;
   bool ulang = r.flags & IRDATA_FLAGS_IS_REPEAT;
-  // laporan ke Serial Monitor (abaikan gangguan pendek)
+
   if (r.protocol != UNKNOWN || r.numberOfBits > 8) {
     Serial.printf("[IR] protokol=%s kode=0x%02X bits=%d%s%s\n", getProtocolString(r.protocol), r.command,
                   r.numberOfBits, ulang ? " (ditahan)" : "", cfg.ia ? "" : " -> REMOT NONAKTIF di pengaturan");
   }
-  if (cfg.ia && r.protocol != UNKNOWN) {   // terima NEC, NEC2, ONKYO, dll.
+  if (cfg.ia && r.protocol != UNKNOWN) {
     int kode = r.command;
     if (!ulang) { String j = String("{\"t\":\"ir\",\"c\":") + kode + "}"; ws.broadcastTXT(j); }
     if (ajari >= 0 && !ulang) {
@@ -805,8 +760,6 @@ void bacaPIR(unsigned long now) {
   pirLama = v;
 }
 
-// ---------- DHT11 tanpa library ----------
-// tunggu selama pin bernilai 'level'; hasil = lama (us) atau -1 jika kelamaan
 int32_t tungguDHT(int level, uint32_t batas) {
   uint32_t t0 = micros();
   while (digitalRead(PIN_DHT) == level) {
@@ -816,12 +769,12 @@ int32_t tungguDHT(int level, uint32_t batas) {
 }
 
 bool ambilBitDHT(uint8_t d[5]) {
-  if (tungguDHT(HIGH, 100) < 0) return false;   // sensor menarik LOW
-  if (tungguDHT(LOW, 100) < 0) return false;    // LOW ~80us
-  if (tungguDHT(HIGH, 100) < 0) return false;   // HIGH ~80us
+  if (tungguDHT(HIGH, 100) < 0) return false;
+  if (tungguDHT(LOW, 100) < 0) return false;
+  if (tungguDHT(HIGH, 100) < 0) return false;
   for (int i = 0; i < 40; i++) {
-    if (tungguDHT(LOW, 80) < 0) return false;   // awal bit ~50us
-    int32_t hi = tungguDHT(HIGH, 100);          // 26-28us = 0, 70us = 1
+    if (tungguDHT(LOW, 80) < 0) return false;
+    int32_t hi = tungguDHT(HIGH, 100);
     if (hi < 0) return false;
     d[i / 8] <<= 1;
     if (hi > 40) d[i / 8] |= 1;
@@ -834,15 +787,15 @@ bool bacaDHT11(float& t, float& h) {
   uint8_t d[5] = {0, 0, 0, 0, 0};
   pinMode(PIN_DHT, OUTPUT);
   digitalWrite(PIN_DHT, LOW);
-  delay(20);                       // sinyal mulai (min 18 ms)
+  delay(20);
   digitalWrite(PIN_DHT, HIGH);
   delayMicroseconds(30);
   pinMode(PIN_DHT, INPUT_PULLUP);
-  portENTER_CRITICAL(&kunci);      // waktu harus tepat, jangan diganggu
+  portENTER_CRITICAL(&kunci);
   bool ok = ambilBitDHT(d);
   portEXIT_CRITICAL(&kunci);
   if (!ok) return false;
-  if (((d[0] + d[1] + d[2] + d[3]) & 0xFF) != d[4]) return false;   // checksum
+  if (((d[0] + d[1] + d[2] + d[3]) & 0xFF) != d[4]) return false;
   h = d[0] + d[1] * 0.1f;
   t = d[2] + (d[3] & 0x7F) * 0.1f;
   if (d[3] & 0x80) t = -t;
@@ -857,27 +810,26 @@ void bacaDHT(unsigned long now) {
   if (bacaDHT11(t, h)) { suhu = t; lembap = h; }
 }
 
-// ================== LOGIKA GERAK ==================
 void gerak(unsigned long now) {
   if (now < tAksi) return;
-  if (ikutAktif && st != S_REKAM) { urusTangan(now); return; }   // fitur: mengikuti tangan
+  if (ikutAktif && st != S_REKAM) { urusTangan(now); return; }
   switch (st) {
     case S_REKAM: {
-      // fase 0: servo baru bergerak -> tunggu benar-benar diam
+
       if (rekFase == 0) { rekFase = 1; rekN = 0; tAksi = now + 70 + cfg.jd; break; }
-      // fase 1: ambil sampel satu per satu (tidak memblokir web)
+
       int d = ukur(); jarak = d;
       rekBuf[rekN++] = d;
       if (rekN < constrain(cfg.rs, 3, 15)) { tAksi = now + 8; break; }
       uint8_t kuat; int v = nilaiStabil(rekBuf, rekN, kuat);
       int i = idx(ang);
-      if (rekPass == 0) { rekA[i] = v; rekK[i] = kuat; bg[i] = v; } else gabungRekam(i, v, kuat);   // bg diisi sementara sebagai pratinjau
+      if (rekPass == 0) { rekA[i] = v; rekK[i] = kuat; bg[i] = v; } else gabungRekam(i, v, kuat);
       int total = (cfg.sMax - cfg.sMin + 1) * constrain(cfg.rp, 1, 2);
       int sudah = rekPass == 0 ? (int)lround(ang) - cfg.sMin + 1 : (cfg.sMax - cfg.sMin + 1) + cfg.sMax - (int)lround(ang) + 1;
       rekPersen = constrain(sudah * 100 / max(1, total), 0, 100);
       bool ujung = rekPass == 0 ? ang >= cfg.sMax : ang <= cfg.sMin;
       if (!ujung) { ang += rekPass == 0 ? 1 : -1; tulisServo(ang); rekFase = 0; tAksi = now; break; }
-      if (rekPass == 0 && cfg.rp >= 2) { rekPass = 1; rekFase = 0; tAksi = now + 300; break; }   // putaran balik
+      if (rekPass == 0 && cfg.rp >= 2) { rekPass = 1; rekFase = 0; tAksi = now + 300; break; }
       if (cfg.rp < 2) for (int j = cfg.sMin; j <= cfg.sMax; j++) { bg[j] = rekA[j]; bgMiss[j] = 0; }
       for (int j = 0; j <= 180; j++) if (j < cfg.sMin || j > cfg.sMax) bg[j] = -2;
       rekPersen = -1;
@@ -927,11 +879,11 @@ void gerak(unsigned long now) {
       int d = ukur(); jarak = d;
       cekPintu(ang, d, now);
       int i = idx(ang);
-      if (diZonaPintu(i) && pintuBuka) { tAksi = now + cfg.jd; break; }   // pintu terbuka: jangan dikira penyusup
+      if (diZonaPintu(i) && pintuBuka) { tAksi = now + cfg.jd; break; }
       if (now >= abaikanSampai && beda(i, d)) {
         int d2 = ukur();
         if (beda(i, d2)) {
-          if (++bgHit[i] > 4) { bg[i] = min(d, d2); bgHit[i] = 0; }   // objek diam baru -> jadi latar
+          if (++bgHit[i] > 4) { bg[i] = min(d, d2); bgHit[i] = 0; }
           else { mulaiLacak(ang, min(d, d2)); tAksi = now + cfg.jd; return; }
         }
       } else {
@@ -980,7 +932,6 @@ void gerak(unsigned long now) {
   }
 }
 
-// ================== LED, BUZZER, LASER ==================
 void keluaran(unsigned long now) {
   bool aktifT = (st == S_LACAK || st == S_KUNCI);
   int dj = aktifT ? tJarak : jarak;
@@ -1006,9 +957,9 @@ void keluaran(unsigned long now) {
     }
   }
   int lf = laguFrek(now); laguFrekTerakhir = lf;
-  if (lf >= 0 && bolehBunyi() && now >= alarmSampai) {          // lagu 8-bit sedang diputar
+  if (lf >= 0 && bolehBunyi() && now >= alarmSampai) {
     if (cfg.bj) nada(lf); else { lepasNada(); bool on = lf > 0; digitalWrite(PIN_BUZZER, cfg.al ? !on : on); }
-    if (cfg.la) {                                               // LED menari mengikuti nada
+    if (cfg.la) {
       digitalWrite(PIN_HIJAU, lf > 0 && lf < 700); digitalWrite(PIN_KUNING, lf >= 700 && lf < 1000); digitalWrite(PIN_MERAH, lf >= 1000);
     }
   }
@@ -1040,7 +991,7 @@ void urusJadwal(unsigned long now) {
   t = now;
   if (!jamTahu()) return;
   cekHari();
-  if (!isnan(suhu)) {                     // suhu tertinggi tiap jam
+  if (!isnan(suhu)) {
     int16_t v = (int16_t)lround(suhu * 10); int j = jamKe();
     if (jamSuhu[j] == -999 || v > jamSuhu[j]) { jamSuhu[j] = v; riwayatBerubah = true; }
   }
@@ -1068,9 +1019,8 @@ void kirimStatus(unsigned long now) {
   ws.broadcastTXT(b);
 }
 
-#include "oled.h"   // 2 layar OLED: mata & status
+#include "oled.h"
 
-// ================== SETUP & LOOP ==================
 void setup() {
   Serial.begin(115200);
   pinMode(PIN_TRIG, OUTPUT);
@@ -1086,20 +1036,19 @@ void setup() {
   for (int i = 0; i < 24; i++) { jamCnt[i] = 0; jamSuhu[i] = -999; }
   muat();
   runSsid = sSsid; runPass = sPass; runHost = sHost;
-  digitalWrite(PIN_BUZZER, cfg.al ? HIGH : LOW);   // buzzer diam
+  digitalWrite(PIN_BUZZER, cfg.al ? HIGH : LOW);
 
   ESP32PWM::allocateTimer(0);
-  ESP32PWM::allocateTimer(1);   // timer kedua untuk nada buzzer pasif
+  ESP32PWM::allocateTimer(1);
   servo.setPeriodHertz(50);
   servo.attach(PIN_SERVO, 500, 2400);
   tulisServo(90);
 
   pinMode(PIN_DHT, INPUT_PULLUP);
 
-  mulaiOled();          // layar mata & status (kalau terpasang)
-  muatLaguku();         // lagu buatan sendiri yang tersimpan
+  mulaiOled();
+  muatLaguku();
 
-  // tes lampu saat menyala
   digitalWrite(PIN_MERAH, HIGH);  delay(200);
   digitalWrite(PIN_KUNING, HIGH); delay(200);
   digitalWrite(PIN_HIJAU, HIGH);  delay(200);
@@ -1117,14 +1066,14 @@ void setup() {
   server.begin();
   ws.begin();
   ws.onEvent(wsEvent);
-  ws.enableHeartbeat(3000, 2000, 2);   // buang koneksi HP yang sudah mati
+  ws.enableHeartbeat(3000, 2000, 2);
   WiFi.onEvent([](arduino_event_id_t e) { hpPutus = true; }, ARDUINO_EVENT_WIFI_AP_STADISCONNECTED);
   IrReceiver.begin(PIN_IR, DISABLE_LED_FEEDBACK);
   IrReceiver.registerReceiveCompleteCallback(irSelesai);
 
   mulaiRekam();
   bip(150); mainkan(MEL_NYALA);
-  {                                   // catat kenapa alat menyala ulang (untuk mencari masalah)
+  {
     esp_reset_reason_t r = esp_reset_reason();
     const char* why = r == ESP_RST_BROWNOUT ? "DAYA KURANG (brownout) - cek charger/kabel" :
                       r == ESP_RST_PANIC ? "program error (crash)" :
@@ -1144,7 +1093,7 @@ void loop() {
   dns.processNextRequest();
   server.handleClient();
   ws.loop();
-  if (hpPutus) {          // HP keluar dari WiFi: tutup koneksinya agar alat tidak macet menunggu
+  if (hpPutus) {
     hpPutus = false;
     ws.disconnect();
     Serial.println("[WiFi] HP terputus, koneksi ditutup");
@@ -1161,6 +1110,6 @@ void loop() {
   if (simpanPada && now > simpanPada) { simpanPada = 0; simpan(); }
 
   if (restartPada && now > restartPada) ESP.restart();
-  static unsigned long tCekServo = 0;     // jaga-jaga: pasang ulang servo kalau terlepas
+  static unsigned long tCekServo = 0;
   if (now - tCekServo > 3000) { tCekServo = now; if (!servo.attached()) { servo.setPeriodHertz(50); servo.attach(PIN_SERVO, 500, 2400); tulisServo(ang); tambahLog("SYS", "Servo dipasang ulang"); } }
 }

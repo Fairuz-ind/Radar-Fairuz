@@ -1,4 +1,4 @@
-# Radar Fairuz v3.6 — Panduan Upload
+# Radar Fairuz v3.7 — Panduan Upload
 
 Rangkaian dan pin lama **tidak berubah sama sekali**. v2.3 menambah layar OLED mata (model Kotak Cowok), layar status, dan tampilan web liquid glass baru.
 
@@ -20,7 +20,7 @@ Rangkaian dan pin lama **tidak berubah sama sekali**. v2.3 menambah layar OLED m
   - `fitur.h` → 7 fitur tambahan, `lagu.h` → nada lagu 8-bit (jangan dihapus)
   - `halaman.h` → tampilan web liquid glass (sudah jadi, jangan diedit)
 - `web/radar.html` → sumber tampilan web (cadangan, tidak perlu di-upload)
-- `Pratinjau Radar Fairuz v3.6.html` → coba tampilannya di HP tanpa alat (mode demo)
+- `Pratinjau Radar Fairuz v2.html` → coba tampilannya di HP tanpa alat (mode demo)
 
 ## Cara upload
 1. Buka `RadarFairuz/RadarFairuz.ino` di Arduino IDE. Keenam file harus ada di folder yang sama.

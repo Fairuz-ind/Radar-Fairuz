@@ -1,33 +1,25 @@
-// =====================================================================
-//   Radar Fairuz - FITUR TAMBAHAN di layar mata
-//   Tahun Baru, sapaan sesuai jam, mode horor, layar diretas,
-//   mengikuti tangan, lagu 8-bit, mode pameran.
-//   (dipanggil dari gambarMata di oled.h)
-// =====================================================================
 #pragma once
 #include "lagu.h"
 
-// ---------- keadaan ----------
-unsigned long retasMulai = 0;          // layar diretas (sekali jalan, 6 detik)
+unsigned long retasMulai = 0;
 unsigned long sapaMulai = 0; int sapaPeriode = -1; long sapaHari = -1; long sapaKunci = -1;
-unsigned long hororMulai = 0;          // adegan horor saat ada gerakan
+unsigned long hororMulai = 0;
 int pirLalu = 0;
 int laguMain = -1; unsigned long laguMulai = 0; int laguI = 0; unsigned long laguT = 0, laguNadaMulai = 0;
-unsigned long tbRayaMulai = 0; long tbTahunRaya = -1;   // perayaan Tahun Baru
+unsigned long tbRayaMulai = 0; long tbTahunRaya = -1;
 int detikTbLalu = -1;
-// mengikuti tangan
+
 bool ikutAktif = false;
 float ikutPusat = 90; int ikutSisi = -1, ikutFase = 0; int ikutKiri = -1, ikutKanan = -1;
 unsigned long ikutDapat = 0; float ikutArah = 0; int ikutJarak = -1;
 
-// ---------- tanggal dari jam HP ----------
-void tanggal(long hari, int& y, int& m, int& d) {           // hari sejak 1970-01-01 -> tanggal
+void tanggal(long hari, int& y, int& m, int& d) {
   long z = hari + 719468, era = (z >= 0 ? z : z - 146096) / 146097;
   unsigned doe = (unsigned)(z - era * 146097), yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
   y = (int)(yoe + era * 400); unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100), mp = (5 * doy + 2) / 153;
   d = doy - (153 * mp + 2) / 5 + 1; m = mp < 10 ? mp + 3 : mp - 9; if (m <= 2) y++;
 }
-long hariDari(int y, int m, int d) {                         // tanggal -> hari sejak 1970-01-01
+long hariDari(int y, int m, int d) {
   y -= m <= 2; long era = (y >= 0 ? y : y - 399) / 400; unsigned yoe = (unsigned)(y - era * 400);
   unsigned doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1, doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
   return era * 146097 + (long)doe - 719468;
@@ -37,8 +29,6 @@ long detikKeTahunBaru(int& tahun) {
   return hariDari(y + 1, 1, 1) * 86400L - detikSekarang();
 }
 
-// ---------- lagu ----------
-// lagu buatan sendiri dari web (nomor 100), tersimpan di memori alat
 Nada laguBuat[402]; int laguBuatN = 0; char judulBuat[24] = ""; unsigned long laguBuatLama = 0;
 const Nada* ambilLagu(int i) { return i == 100 ? laguBuat : LAGU[i]; }
 const char* judulLagu(int i) { return i == 100 ? judulBuat : JUDUL_LAGU[i]; }
@@ -50,7 +40,7 @@ void muatLaguku() {
   prefs.end();
   laguBuatLama = 0; for (int i = 0; i < laguBuatN; i++) laguBuatLama += laguBuat[i].ms;
 }
-// format dari web: "judul|frek,ms;frek,ms;..."  (frek 0 = jeda)
+
 void terimaLaguku(const String& a) {
   int p = a.indexOf('|'); if (p < 0) return;
   String j = a.substring(0, p); j.trim(); if (!j.length()) j = "Lagu buatanku";
@@ -72,7 +62,7 @@ void mainLagu(int i) {
   if (i < 0 || i > JUMLAH_LAGU) { laguMain = -1; return; }
   laguMain = i; laguMulai = millis(); laguI = 0; laguT = 0;
 }
-// frekuensi yang harus dibunyikan sekarang: -1 = tidak ada lagu, 0 = jeda
+
 int laguFrek(unsigned long now) {
   if (laguMain < 0) return -1;
   const Nada* L = ambilLagu(laguMain);
@@ -86,14 +76,13 @@ int laguFrek(unsigned long now) {
   return n.f1 + ((int)n.f2 - (int)n.f1) * t;
 }
 
-// ---------- mengikuti tangan (menggerakkan servo) ----------
 void urusTangan(unsigned long now) {
-  // bergantian mengintip 5 derajat ke kiri & kanan, lalu bergeser ke sisi yang lebih dekat
+
   if (ikutFase == 0) { ang = constrain(ikutPusat + ikutSisi * 5, cfg.sMin, cfg.sMax); tulisServo(ang); ikutFase = 1; tAksi = now + 70; return; }
   int d = ukurStabil(); jarak = d;
   if (ikutSisi < 0) ikutKiri = d; else ikutKanan = d;
   ikutSisi = -ikutSisi; ikutFase = 0;
-  if (ikutSisi < 0) {                                        // sepasang bacaan lengkap
+  if (ikutSisi < 0) {
     int a = ikutKiri > 0 ? ikutKiri : 999, b = ikutKanan > 0 ? ikutKanan : 999, mn = min(a, b);
     if (mn < 80) {
       ikutJarak = mn;
@@ -112,11 +101,10 @@ void setIkut(bool on) {
   tambahLog("SYS", on ? "Mengikuti tangan: aktif" : "Mengikuti tangan: mati");
 }
 
-// ---------- bantu gambar ----------
 void teksTengah(Adafruit_SSD1306& o, int y, const char* s, int uk) {
   o.setTextSize(uk); int w = strlen(s) * 6 * uk; o.setCursor((128 - w) / 2, y); o.print(s);
 }
-void wajahKecil(Adafruit_SSD1306& o, int x, int y, int tipe) {   // 0 senang, 1 santai, 2 ngantuk, 3 kaget
+void wajahKecil(Adafruit_SSD1306& o, int x, int y, int tipe) {
   for (int s = 0; s < 2; s++) {
     int cx = x + 10 + s * 26;
     if (tipe == 0) busur(o, cx, y + 16, 8, 200, 340, 3);
@@ -134,7 +122,6 @@ void glitch(Adafruit_SSD1306& o, unsigned long now) {
   for (int x = 0; x < 128; x++) buf[baris * 128 + x] = tmp[(x - geser + 128) % 128];
 }
 
-// ---------- layar-layar fitur ----------
 void layarTahunBaru(unsigned long now, long sisa, int tahun) {
   oMata.setTextColor(SSD1306_WHITE);
   char b[24];
@@ -143,7 +130,7 @@ void layarTahunBaru(unsigned long now, long sisa, int tahun) {
     long hr = sisa / 86400; long j = (sisa % 86400) / 3600, mn = (sisa % 3600) / 60, dt = sisa % 60;
     if (hr > 0) { snprintf(b, sizeof(b), "%ld HARI", hr); teksTengah(oMata, 18, b, 2); }
     snprintf(b, sizeof(b), "%02ld:%02ld:%02ld", j, mn, dt); teksTengah(oMata, hr > 0 ? 42 : 26, b, 2);
-  } else {                                                    // 10 detik terakhir: angka besar
+  } else {
     snprintf(b, sizeof(b), "%ld", max(1L, sisa)); oMata.setTextSize(5); oMata.setCursor(14, 14); oMata.print(b);
     wajahKecil(oMata, 70, 18, 3);
   }
@@ -160,14 +147,14 @@ void layarRaya(unsigned long now, int tahun) {
   char b[12]; snprintf(b, sizeof(b), "%d!", tahun); teksTengah(oMata, 42, b, 3);
 }
 void layarSapa(unsigned long now) {
-  int p = sapaPeriode;                                        // 0 pagi, 1 siang, 2 sore, 3 malam
+  int p = sapaPeriode;
   wajahKecil(oMata, 2, 22, p == 3 ? 2 : p == 0 ? 0 : 1);
   if (p == 0) { oMata.drawCircle(12, 8, 5, SSD1306_WHITE); for (int k = 0; k < 8; k++) { float a = k * PI / 4; oMata.drawLine(12 + cosf(a) * 7, 8 + sinf(a) * 7, 12 + cosf(a) * 9, 8 + sinf(a) * 9, SSD1306_WHITE); } }
   if (p == 3) { oMata.fillCircle(10, 9, 7, SSD1306_WHITE); oMata.fillCircle(14, 6, 6, SSD1306_BLACK); }
   const char* L1[4] = {"Pagi,", "Siang,", "Sore!", "Udah"};
   const char* L2[4] = {"Fairuz!", "Fairuz!", "Udah makan?", "malem,"};
   const char* L3[4] = {"", "", "", "tidur!"};
-  int masuk = max(0, 60 - (int)(now - sapaMulai) / 5);       // teks meluncur masuk
+  int masuk = max(0, 60 - (int)(now - sapaMulai) / 5);
   oMata.setTextColor(SSD1306_WHITE); oMata.setTextSize(p == 2 ? 1 : 2);
   oMata.setTextSize(2); oMata.setCursor(60 + masuk, 6); oMata.print(L1[p]);
   oMata.setTextSize(p == 2 || p == 3 ? 1 : 2); oMata.setCursor(60 + masuk, p == 2 || p == 3 ? 30 : 28); oMata.print(L2[p]);
@@ -188,7 +175,7 @@ void layarHororAdegan(unsigned long now) {
     const char* s = "di belakangmu..."; char b[20]; int n = min((int)strlen(s), (int)(t / 100));
     memcpy(b, s, n); b[n] = 0; oMata.setTextSize(1); oMata.setCursor(16, 26); oMata.print(b);
     if ((t / 80) % 4 == 0) glitch(oMata, now);
-  } else {                                                    // seringai
+  } else {
     oMata.fillTriangle(20, 8, 48, 14, 44, 26, SSD1306_WHITE); oMata.fillTriangle(20, 8, 44, 26, 22, 22, SSD1306_WHITE);
     oMata.fillTriangle(108, 8, 80, 14, 84, 26, SSD1306_WHITE); oMata.fillTriangle(108, 8, 84, 26, 106, 22, SSD1306_WHITE);
     for (int y = 34; y < 64; y++) { float dy = (y - 34) / 30.0f; int hw = 50 * sqrtf(max(0.0f, 1 - dy * dy)); oMata.drawFastHLine(64 - hw, y, hw * 2, SSD1306_WHITE); }
@@ -199,7 +186,7 @@ void layarHororAdegan(unsigned long now) {
 void layarRetas(unsigned long now) {
   unsigned long t = now - retasMulai;
   oMata.setTextColor(SSD1306_WHITE); oMata.setTextSize(1);
-  if (t < 2500) {                                             // hujan kode
+  if (t < 2500) {
     for (int c = 0; c < 18; c++) {
       randomSeed(c * 7919); int sp = 20 + random(30), y0 = random(64), h = 3 + random(5);
       int y = ((y0 + (int)(t * sp / 1000)) % 90) - 20;
@@ -272,27 +259,25 @@ void layarPameran(unsigned long now, int s) {
   }
 }
 
-// ---------- pemicu dari kejadian ----------
 void cekPemicuFitur(unsigned long now) {
   bool gerakBaru = (pirStat == 1 && pirLalu != 1) || (pintuBuka && now - pintuT < 200);
   pirLalu = pirStat;
   if (!gerakBaru) return;
   if (cfg.hr && now - hororMulai > 8000) { hororMulai = now; mainkan(MEL_HOROR); return; }
-  if (cfg.sj && jamTahu()) {                                 // sapa sekali per waktu (pagi/siang/sore/malam)
+  if (cfg.sj && jamTahu()) {
     int j = jamKe(); int p = (j >= 4 && j < 11) ? 0 : (j < 15 && j >= 11) ? 1 : (j < 18 && j >= 15) ? 2 : 3;
     long kunci = (j < 4 ? hariKe() - 1 : hariKe()) * 4 + p;
     if (kunci != sapaKunci) { sapaKunci = kunci; sapaPeriode = p; sapaMulai = now; mainkan(MEL_SENANG); }
   }
 }
 
-// ---------- pengatur: true = layar fitur sedang tampil ----------
-volatile int fiturLayar = 0;   // 0 tidak ada, 1 tahun baru, 2 sapa, 3 horor, 4 retas, 5 ikut, 6 lagu, 7 pameran
+volatile int fiturLayar = 0;
 bool layarFitur(unsigned long now) {
   cekPemicuFitur(now);
   bool bahaya = now < alarmSampai || st == S_KUNCI || (st == S_LACAK && mode == M_JAGA);
   int f = 0;
   oMata.clearDisplay(); oMata.invertDisplay(false);
-  // Tahun Baru
+
   long sisaTb = 1L << 30; int tahun = 0;
   if (cfg.tb && jamTahu()) {
     sisaTb = detikKeTahunBaru(tahun);
@@ -303,7 +288,7 @@ bool layarFitur(unsigned long now) {
   if (now - retasMulai < 6000 && retasMulai) { layarRetas(now); f = 4; }
   else if (tbRayaMulai && now - tbRayaMulai < 30000) { layarRaya(now, tbTahunRaya); f = 1; }
   else if (cfg.tb && sisaTb <= 60 && sisaTb > 0) { layarTahunBaru(now, sisaTb, tahun); f = 1; }
-  else if (bahaya && !cfg.hr) { return false; }                // penyusup: wajah sangar didahulukan
+  else if (bahaya && !cfg.hr) { return false; }
   else if (cfg.hr && hororMulai && now - hororMulai < 4500) { layarHororAdegan(now); f = 3; }
   else if (sapaMulai && now - sapaMulai < 4000) { layarSapa(now); f = 2; }
   else if (laguMain >= 0) { layarLagu(now); f = 6; }
